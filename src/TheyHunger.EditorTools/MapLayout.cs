@@ -68,8 +68,8 @@ namespace TheyHunger.EditorTools
                 // Blocks filled with rock waste space: join them to each other or to a neighbouring room.
                 ReuseFilledBlocks(cls, w, h, filled);
                 FindRooms(cls, w, h, out comp, out rooms);
-                if (EnsureDoors(cls, rooms, w, h)) FindRooms(cls, w, h, out comp, out rooms);
             }
+            if (EnsureDoors(cls, rooms, w, h)) FindRooms(cls, w, h, out comp, out rooms);
             int[,] dist = DistanceToNonRoom(cls, w, h);
             Log.Write($"  layout {Path.GetFileName(path)} {w}x{h}: {rooms.Count} rooms, sizes(px) " + string.Join(",", rooms.Select(r => r.Count).OrderByDescending(c => c)));
 
@@ -91,16 +91,32 @@ namespace TheyHunger.EditorTools
             var terrain = md.LayerTerrain.Cells;
             var objects = md.LayerObjects.Cells;
             int walls = 0, roomCells = 0;
-            for (int x = 0; x < n; x++)
-                for (int y = 0; y < n; y++)
-                {
-                    if (!level.IsCellInPlayableArea(x, y)) continue;
-                    PointF s = DXWorldGrid.ScenePointFromWorldCell(x, y, n);
-                    int px = (int)Math.Floor(border + (s.X - bx) / scale), py = (int)Math.Floor(border + (s.Y - by) / scale);
-                    char c = px < 0 || py < 0 || px >= w || py >= h ? Wall : cls[px, py];
-                    if (c == Wall) { objects[x, y] = ZXMapLayerObjectType.Mountain; walls++; }
-                    else if (c == Room) { terrain[x, y] = ZXMapLayerTerrainType.Grass; roomCells++; }
-                }
+            var cellRoom = new int[n, n];
+            // Paint the cells, then walk the finished map from the zombie base: a room no path reaches (its door was
+            // lost in a merge, or is too thin once drawn in cells) gets a door forced in, and the map is painted again.
+            for (int pass = 0; ; pass++)
+            {
+                md.LayerTerrain.Fill(ZXMapLayerTerrainType.Earth);
+                md.LayerObjects.Fill(ZXMapLayerObjectType.None);
+                walls = roomCells = 0;
+                Array.Clear(cellRoom, 0, cellRoom.Length);
+                for (int x = 0; x < n; x++)
+                    for (int y = 0; y < n; y++)
+                    {
+                        if (!level.IsCellInPlayableArea(x, y)) continue;
+                        PointF s = DXWorldGrid.ScenePointFromWorldCell(x, y, n);
+                        int px = (int)Math.Floor(border + (s.X - bx) / scale), py = (int)Math.Floor(border + (s.Y - by) / scale);
+                        char c = px < 0 || py < 0 || px >= w || py >= h ? Wall : cls[px, py];
+                        if (c == Wall) { objects[x, y] = ZXMapLayerObjectType.Mountain; walls++; }
+                        else if (c == Room) { terrain[x, y] = ZXMapLayerTerrainType.Grass; roomCells++; cellRoom[x, y] = comp[px, py]; }
+                    }
+                var cut = UnreachableRooms(level, objects, cellRoom, rooms.Count);
+                if (cut.Count == 0) { Log.Write($"  every room can be reached from the middle (pass {pass + 1})"); break; }
+                if (pass == 3) { Log.Write("  WARNING: rooms still cut off: " + string.Join(", ", cut.Select(id => Mid(rooms[id - 1])))); break; }
+                foreach (int id in cut) ForceDoor(cls, rooms[id - 1], w, h);
+                FindRooms(cls, w, h, out comp, out rooms);
+            }
+            dist = DistanceToNonRoom(cls, w, h);
 
             // Resources in each room, as far from its door(s) and from each other as the room allows.
             int placed = 0;
@@ -341,41 +357,84 @@ namespace TheyHunger.EditorTools
                 if (toCorridor[p.X, p.Y] <= 2) cls[p.X, p.Y] = Wall;
         }
 
-        /// <summary>Every room needs a way in: a room with none gets a 4 px door, on the side nearest the middle.</summary>
+        /// <summary>Rooms (ids in cellRoom) that no 4-connected walk over non-mountain cells from the map centre reaches.</summary>
+        private static List<int> UnreachableRooms(DXLevel level, ZXMapLayerObjectType[,] objects, int[,] cellRoom, int roomCount)
+        {
+            int n = level.NCells;
+            var seen = new bool[n, n];
+            var queue = new Queue<Point>();
+            var start = new Point(n / 2, n / 2);
+            seen[start.X, start.Y] = true; queue.Enqueue(start);
+            var reached = new bool[roomCount + 1];
+            while (queue.Count > 0)
+            {
+                Point p = queue.Dequeue();
+                if (cellRoom[p.X, p.Y] > 0) reached[cellRoom[p.X, p.Y]] = true;
+                foreach (Point q in Neighbours4(p))
+                {
+                    if (q.X < 0 || q.Y < 0 || q.X >= n || q.Y >= n || seen[q.X, q.Y]) continue;
+                    if (!level.IsCellInPlayableArea(q.X, q.Y) || objects[q.X, q.Y] == ZXMapLayerObjectType.Mountain) continue;
+                    seen[q.X, q.Y] = true; queue.Enqueue(q);
+                }
+            }
+            var cut = new List<int>();
+            for (int id = 1; id <= roomCount; id++) if (!reached[id]) cut.Add(id);
+            return cut;
+        }
+
+        /// <summary>Cuts a 5 px door through the room's wall (up to 4 px thick) on the side nearest the middle.</summary>
+        private static void ForceDoor(char[,] cls, List<Point> room, int w, int h)
+        {
+            var dirs = new[] { new Point(1, 0), new Point(-1, 0), new Point(0, 1), new Point(0, -1) };
+            Point bestP = Point.Empty, bestD = Point.Empty; int bestK = 0; double bestScore = double.MaxValue;
+            foreach (Point p in room)
+                foreach (Point d in dirs)
+                {
+                    var side = new Point(d.Y, d.X);
+                    int depth = -1;
+                    bool ok = true;
+                    for (int s = -2; s <= 2 && ok; s++)
+                    {
+                        int x0 = p.X + side.X * s, y0 = p.Y + side.Y * s;
+                        if (!In(new Point(x0, y0), w, h) || cls[x0, y0] != Room) { ok = false; break; }
+                        int k = 1;
+                        while (k <= 4 && In(new Point(x0 + d.X * k, y0 + d.Y * k), w, h) && cls[x0 + d.X * k, y0 + d.Y * k] == Wall) k++;
+                        ok = k > 1 && k <= 4 && In(new Point(x0 + d.X * k, y0 + d.Y * k), w, h) && cls[x0 + d.X * k, y0 + d.Y * k] == Corridor;
+                        if (ok) depth = Math.Max(depth, k);
+                    }
+                    if (!ok) continue;
+                    double cx = p.X + d.X * depth - w / 2.0, cy = p.Y + d.Y * depth - h / 2.0, score = cx * cx + cy * cy;
+                    if (score < bestScore) { bestScore = score; bestP = p; bestD = d; bestK = depth; }
+                }
+            if (bestScore == double.MaxValue) { Log.Write($"  room at {Mid(room)} is cut off and no wall can take a door"); return; }
+            var sd = new Point(bestD.Y, bestD.X);
+            for (int s = -2; s <= 2; s++)
+                for (int k = 1; k < bestK; k++)
+                {
+                    int x = bestP.X + sd.X * s + bestD.X * k, y = bestP.Y + sd.Y * s + bestD.Y * k;
+                    if (cls[x, y] == Wall) cls[x, y] = Room;
+                }
+            Log.Write($"  room at {Mid(room)} was cut off: door cut at px ({bestP.X + bestD.X * bestK},{bestP.Y + bestD.Y * bestK})");
+        }
+
+        /// <summary>
+        /// Every room needs a real way in. Openings narrower than 3 px (cracks left over from merging) do not count:
+        /// they are walled up, and a room without a real door gets a 5 px one on the side nearest the middle.
+        /// </summary>
         private static bool EnsureDoors(char[,] cls, List<List<Point>> rooms, int w, int h)
         {
             bool changed = false;
-            var dirs = new[] { new Point(1, 0), new Point(-1, 0), new Point(0, 1), new Point(0, -1) };
             foreach (var room in rooms)
             {
-                if (room.Any(p => Neighbours4(p).Any(q => In(q, w, h) && cls[q.X, q.Y] == Corridor))) continue;
-                Point bestP = Point.Empty, bestD = Point.Empty; double bestScore = double.MaxValue;
-                foreach (Point p in room)
-                    foreach (Point d in dirs)
-                    {
-                        var side = new Point(d.Y, d.X);
-                        bool ok = true;
-                        for (int s = -1; s <= 2 && ok; s++)
-                        {
-                            int bx = p.X + side.X * s, by = p.Y + side.Y * s;
-                            ok = In(new Point(bx + d.X * 3, by + d.Y * 3), w, h) && cls[bx, by] == Room
-                                 && cls[bx + d.X, by + d.Y] == Wall && cls[bx + d.X * 2, by + d.Y * 2] == Wall && cls[bx + d.X * 3, by + d.Y * 3] == Corridor;
-                        }
-                        if (!ok) continue;
-                        double cx = p.X + d.X * 3 - w / 2.0, cy = p.Y + d.Y * 3 - h / 2.0, score = cx * cx + cy * cy;
-                        if (score < bestScore) { bestScore = score; bestP = p; bestD = d; }
-                    }
-                if (bestScore == double.MaxValue) { Log.Write($"  room at {Mid(room)} has no door and no place for one"); continue; }
-                var sd = new Point(bestD.Y, bestD.X);
-                for (int s = -1; s <= 2; s++)
-                    for (int k = 1; k <= 2; k++)
-                        cls[bestP.X + sd.X * s + bestD.X * k, bestP.Y + sd.Y * s + bestD.Y * k] = Room;
-                Log.Write($"  room at {Mid(room)} had no door: door made at px ({bestP.X + bestD.X * 2},{bestP.Y + bestD.Y * 2})");
+                var doorPx = room.Where(p => Neighbours4(p).Any(q => In(q, w, h) && cls[q.X, q.Y] == Corridor)).ToList();
+                if (doorPx.Count >= 3) continue;
+                foreach (Point p in doorPx) cls[p.X, p.Y] = Wall;
+                Log.Write($"  room at {Mid(room)} has no real door ({doorPx.Count} px opening walled up)");
+                ForceDoor(cls, room.Except(doorPx).ToList(), w, h);
                 changed = true;
             }
             return changed;
         }
-
         private static HashSet<Point> WallComponent(char[,] cls, int w, int h, Point seed)
         {
             var set = new HashSet<Point> { seed };
