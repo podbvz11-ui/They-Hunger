@@ -372,6 +372,9 @@ namespace TABMultiplayer.Settlements
         public static void OnFrameStart()
         {
             if (!Enabled || !DeterminismTest.LevelReady) return;
+            // Between a reload's start (tables of the next game, empty) and its level: the old level must not lose for it
+            // (2026-12-11: a resync made both start units "die", ended the game and deleted the save being loaded).
+            if (Settlements.AwaitingLoad) return;
             if (!_explored) ExploreAll();
             ZombieWallSight.Prepare();
             if (DeterministicClock.Ticks < 15) return; // the game sets its own camera when it starts to run

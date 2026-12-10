@@ -63,6 +63,14 @@ namespace TABMultiplayer.Settlements
         /// Start of a session game: "1,1,2" = the settlement of each player in <paramref name="players"/> (same order).
         /// Empty, or everyone in one settlement = off.
         /// </summary>
+        private static int _configuredAtLoad = -1;
+
+        /// <summary>
+        /// A session game was configured and its level has not loaded yet: the level on screen is the one before (a resync,
+        /// rejoin or the next game reloads), and the settlement tables already belong to the next one.
+        /// </summary>
+        public static bool AwaitingLoad => _configuredAtLoad == Determinism.DeterminismTest.LevelLoads;
+
         public static void Configure(List<int> players, string spec)
         {
             lock (Gate)
@@ -73,6 +81,7 @@ namespace TABMultiplayer.Settlements
             PlayerToSettlement.Clear();
             StartCells.Clear();
             _loadedSidecar = null;
+            _configuredAtLoad = Determinism.DeterminismTest.LevelLoads;
             Economy.Reset();
             EnergyGrids.Reset();
             EnergyAreas.Reset();
@@ -420,7 +429,7 @@ namespace TABMultiplayer.Settlements
                 }
             }
             _loadedSidecar = path;
-            Log.Info("Settlements: read " + owners + " owners and " + StartCells.Count + " starts from " + path);
+            Log.Info("Settlements: read " + owners + " owners, " + StartCells.Count + " starts and " + HouseLevels.Count + " house levels from " + path);
         }
 
         [HarmonyPatch(typeof(ZXGame), nameof(ZXGame.SaveGame))]

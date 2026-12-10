@@ -18,7 +18,7 @@ namespace TABMultiplayer.Settlements
 {
     /// <summary>
     /// They Hunger's economy B for houses (design 6, user 2026-12-11: "upgrading a tent, like its gold upgrade, also has to
-    /// bring more workers"). A tent, wooden house or stone house has a level, 1 to 5. Level L multiplies the house's
+    /// bring more workers"). A tent, wooden house or stone house has a level from 1 up, without a limit (user 2026-12-11: buildings give only so much, levels are the way past it). Level L multiplies the house's
     /// workers, gold and food need by 1 + 0.5 × (L − 1) (×1, ×1.5, ×2, ×2.5, ×3); its colonists stay. Level L → L + 1 costs
     /// the house's building cost × L (gold, wood, stone, iron, oil) and applies at once. The game's own upgrade (tent →
     /// wooden house → stone house) keeps the level.
@@ -30,7 +30,8 @@ namespace TABMultiplayer.Settlements
     /// </summary>
     internal static class HouseLevels
     {
-        public const int MaxLevel = 5;
+        /// <summary>The test levels its house up to this (there is no limit in the game).</summary>
+        private const int TestLevel = 7;
 
         private static readonly Dictionary<ulong, int> Levels = new Dictionary<ulong, int>();
         private static readonly object Gate = new object();
@@ -70,11 +71,11 @@ namespace TABMultiplayer.Settlements
             ZXEntityDefaultParams p = house.get_Params();
             return new ZXResourcesCost
             {
-                Gold = p.GoldCost * level,
-                Wood = p.WoodCost * level,
-                Stone = p.StoneCost * level,
-                Iron = p.IronCost * level,
-                Oil = p.OilCost * level,
+                Gold = Times(p.GoldCost, level),
+                Wood = Times(p.WoodCost, level),
+                Stone = Times(p.StoneCost, level),
+                Iron = Times(p.IronCost, level),
+                Oil = Times(p.OilCost, level),
             };
         }
 
@@ -89,7 +90,10 @@ namespace TABMultiplayer.Settlements
             return parts.Count == 0 ? "무료" : string.Join(", ", parts);
         }
 
-        private static int Scale(int v, int level) => level <= 1 ? v : (int)Math.Round(v * (double)Factor(level));
+        /// <summary>v × level, held at int.MaxValue (no level limit: a very high level must not wrap round to a low price).</summary>
+        private static int Times(int v, int level) => (int)Math.Min(int.MaxValue, (long)v * Math.Max(1, level));
+
+        private static int Scale(int v, int level) => level <= 1 ? v : (int)Math.Min(int.MaxValue, Math.Round(v * (double)Factor(level)));
 
         // ---------------- the order ----------------
 
@@ -117,7 +121,6 @@ namespace TABMultiplayer.Settlements
             int level = LevelOf(house);
             // Two clicks on the same level (the first order not back yet) level up once.
             if (level != seenLevel) { Log.Info("HouseLevels: house #" + houseId + " is at level " + level + " already (order for " + seenLevel + ")"); return; }
-            if (level >= MaxLevel) return;
             ZXResourcesCost cost = Cost(house, level);
             int backContext = Settlements.Active ? Settlements.Swap(s) : 0;
             int backEconomy = Settlements.Active ? Economy.Loaded : 0;
@@ -211,7 +214,7 @@ namespace TABMultiplayer.Settlements
             if (f.Length != 3) return;
             if (!ulong.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong id)) return;
             if (!int.TryParse(f[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int level)) return;
-            lock (Gate) Levels[id] = Math.Max(1, Math.Min(MaxLevel, level));
+            lock (Gate) Levels[id] = Math.Max(1, level);
         }
 
         // ---------------- the button (UI only) ----------------
@@ -254,24 +257,21 @@ namespace TABMultiplayer.Settlements
             _shownLevel = lv;
             if (show == 0) return;
             float unitSize = DXScene.ScreenVirtualUnit;
-            string text = lv >= MaxLevel
-                ? "집 레벨 " + lv + " (최고)"
-                : "집 레벨업 " + lv + " → " + (lv + 1) + " (" + CostText(Cost(house, lv)) + ")";
+            string text = "집 레벨업 " + lv + " → " + (lv + 1) + " (" + CostText(Cost(house, lv)) + ")";
             _button = new ZXButtonScreen(text)
             {
-                TextRenderer = lv >= MaxLevel ? TextTemplates.Interface.get_Button() : TextTemplates.Interface.get_ButtonGreen(),
+                TextRenderer = TextTemplates.Interface.get_ButtonGreen(),
                 Height = unitSize * 24f,
                 Width = unitSize * 260f,
             };
             _button.Update();
             _button.Location = new PointF(gui.Width * 0.5f - _button.Width / 2f, gui.Height - unitSize * 250f);
             ulong id = show;
-            if (lv < MaxLevel)
-                _button.Activated += _ =>
-                {
-                    try { Submit(id, lv); }
-                    catch (Exception ex) { Log.Error("HouseLevels: sending the order failed", ex); }
-                };
+            _button.Activated += _ =>
+            {
+                try { Submit(id, lv); }
+                catch (Exception ex) { Log.Error("HouseLevels: sending the order failed", ex); }
+            };
             gui.AddObject(_button);
             _parent = gui;
         }
@@ -301,6 +301,7 @@ namespace TABMultiplayer.Settlements
             if (at <= 0 || tick < at) return;
             long t = tick - at;
             if (t == 0) Place();
+            if (t > 0 && t % 150 == 0) ReportAll("t+" + t); // also after a resync or rejoin, which starts the test over
             if (_test == null) return;
             if (t % 30 == 0 && t <= 450) Report("t+" + t);
             if (t == 300) StartUpgrade();
@@ -335,6 +336,22 @@ namespace TABMultiplayer.Settlements
                     }
             Log.Info("HouseLevels test: no room for a tent near " + cc.Cell);
         }
+
+        /// <summary>Test: every house above level 1, with what it gives (shows the levels survive a reload).</summary>
+        private static void ReportAll(string when)
+        {
+            var parts = new List<string>();
+            lock (Gate)
+                foreach (var kv in Levels.OrderBy(k => k.Key))
+                {
+                    if (kv.Value <= 1 || !(DXGame.Current.GetEntityByID(kv.Key) is Building b) || b.Disposed) continue;
+                    parts.Add(b.Template?.Name + " #" + b.ID + " level " + kv.Value + " workers " + b.TotalWorkersSupply + " gold " + b.TotalGoldSupply + " food need " + b.TotalFoodNeeded);
+                }
+            Log.Info("HouseLevels test " + when + ": " + parts.Count + " house(s) above level 1" + (parts.Count > 0 ? ": " + string.Join("; ", parts) : ""));
+        }
+
+        /// <summary>Houses with a level (read back from a sidecar file included).</summary>
+        public static int Count { get { lock (Gate) return Levels.Count; } }
 
         private static Structure Current()
         {
@@ -389,7 +406,7 @@ namespace TABMultiplayer.Settlements
                 try { ZXSystem_GameLevel.get_Current()?.CenterCameraAtCell(h.Cell, 30); } catch { }
             }
             int level = LevelOf(h);
-            if (level >= MaxLevel || _testSubmitted >= level) return;
+            if (level >= TestLevel || _testSubmitted >= level) return;
             if (DeterministicClock.Ticks < _testSubmittedAt + 30) return;
             _testSubmitted = level;
             _testSubmittedAt = DeterministicClock.Ticks;

@@ -29,6 +29,8 @@ namespace TABMultiplayer.Determinism
         /// on the loading screen (2026-11-30: our network status overlay did that, about 1 load in 7).
         /// </summary>
         internal static volatile bool LevelReady = true;
+        /// <summary>Levels loaded so far (main thread reads it to tell the level on screen from the next one).</summary>
+        internal static volatile int LevelLoads;
         private static DXGame _subscribedTo;
         private static Config _config;
 
@@ -159,6 +161,7 @@ namespace TABMultiplayer.Determinism
         {
             SimRandom.ExitLevelLoad();
             LevelReady = true;
+            if (__exception == null) LevelLoads++;
             // The game only logs "Error when loading scene: Exception!" and the window then stays on the loading screen.
             if (__exception != null) Log.Error("LoadLevel failed", __exception);
         }
