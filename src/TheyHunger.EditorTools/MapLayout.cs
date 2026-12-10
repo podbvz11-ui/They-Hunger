@@ -67,8 +67,11 @@ namespace TheyHunger.EditorTools
             {
                 // Blocks filled with rock waste space: join them to each other or to a neighbouring room.
                 ReuseFilledBlocks(cls, w, h, filled);
-                FindRooms(cls, w, h, out comp, out rooms);
             }
+            int bumps = Debump(cls, w, h);
+            if (bumps > 0) Log.Write($"  wall bumps sticking into the corridor taken off: {bumps} px");
+            FindRooms(cls, w, h, out comp, out rooms);
+            if (StraightenDiagonalDoors(cls, rooms, w, h)) FindRooms(cls, w, h, out comp, out rooms);
             if (EnsureDoors(cls, rooms, w, h)) FindRooms(cls, w, h, out comp, out rooms);
             int[,] dist = DistanceToNonRoom(cls, w, h);
             Log.Write($"  layout {Path.GetFileName(path)} {w}x{h}: {rooms.Count} rooms, sizes(px) " + string.Join(",", rooms.Select(r => r.Count).OrderByDescending(c => c)));
@@ -224,7 +227,8 @@ namespace TheyHunger.EditorTools
                     int doors = 0;
                     foreach (Point p in room)
                         if (toCorridor[p.X, p.Y] <= 2) { cls[p.X, p.Y] = Wall; doors++; }
-                    foreach (Point q in best.Value) cls[q.X, q.Y] = Room;
+                    // Wall next to the corridor stays: opening it would leave a crack in the outer wall.
+                    foreach (Point q in best.Value) if (toCorridor[q.X, q.Y] > 2) cls[q.X, q.Y] = Room;
                     size[best.Key] += size[id];
                     grown.Add(best.Key);
                     Log.Write($"  small room at px ({mid.X},{mid.Y}), {room.Count} px: merged into the room next to it (opened {best.Value.Count} wall px, closed {doors} door px)");
@@ -260,9 +264,9 @@ namespace TheyHunger.EditorTools
                 for (int j = 0; j < blocks.Count && !used[i]; j++)
                 {
                     if (i == j || used[j]) continue;
-                    var crossed = Across(cls, w, h, blocks[i], q => blocks[j].Contains(q), out int lines);
+                    var crossed = Across(cls, w, h, blocks[i], q => blocks[j].Contains(q), out int lines, out bool across);
                     if (lines < 10 || !OffCross(crossed, w, h)) continue;
-                    var u = new HashSet<Point>(blocks[i]); u.UnionWith(blocks[j]); AddCorridor(cls, u, Bounds(crossed));
+                    var u = new HashSet<Point>(blocks[i]); u.UnionWith(blocks[j]); AddCorridor(cls, u, AlignAcross(cls, w, h, Bounds(crossed), across));
                     Rebuild(cls, w, h, u, null);
                     used[i] = used[j] = true;
                     Log.Write($"  filled blocks at {Mid(blocks[i])} and {Mid(blocks[j])} joined into a new room (corridor built over: {Bounds(crossed)})");
@@ -272,15 +276,15 @@ namespace TheyHunger.EditorTools
             {
                 if (used[i]) continue;
                 FindRooms(cls, w, h, out int[,] comp, out var rooms);
-                List<Point> best = null; HashSet<Point> bestCrossed = null; int bestLines = 0;
+                List<Point> best = null; HashSet<Point> bestCrossed = null; int bestLines = 0; bool bestAcross = false;
                 foreach (var room in rooms)
                 {
                     int id = comp[room[0].X, room[0].Y];
-                    var crossed = Across(cls, w, h, blocks[i], q => comp[q.X, q.Y] == id, out int lines);
-                    if (lines > bestLines && OffCross(crossed, w, h)) { bestLines = lines; best = room; bestCrossed = crossed; }
+                    var crossed = Across(cls, w, h, blocks[i], q => comp[q.X, q.Y] == id, out int lines, out bool across);
+                    if (lines > bestLines && OffCross(crossed, w, h)) { bestLines = lines; best = room; bestCrossed = crossed; bestAcross = across; }
                 }
                 if (best == null || bestLines < 10) { Log.Write($"  filled block at {Mid(blocks[i])}: no room close enough, left as rock"); continue; }
-                var u = new HashSet<Point>(blocks[i]); AddCorridor(cls, u, Bounds(bestCrossed));
+                var u = new HashSet<Point>(blocks[i]); AddCorridor(cls, u, AlignAcross(cls, w, h, Bounds(bestCrossed), bestAcross));
                 Rebuild(cls, w, h, u, best);
                 Log.Write($"  filled block at {Mid(blocks[i])} joined to the room at {Mid(best)} ({bestLines} lines, corridor built over: {Bounds(bestCrossed)})");
             }
@@ -291,11 +295,12 @@ namespace TheyHunger.EditorTools
         /// 3 px of wall (or none, at a door), to a pixel the target accepts. Returns the corridor pixels crossed by
         /// the scan lines that reach the target, and how many lines did.
         /// </summary>
-        private static HashSet<Point> Across(char[,] cls, int w, int h, HashSet<Point> block, Func<Point, bool> target, out int lines)
+        private static HashSet<Point> Across(char[,] cls, int w, int h, HashSet<Point> block, Func<Point, bool> target, out int lines, out bool alongX)
         {
             var crossed = new HashSet<Point>();
             var dirs = new[] { new Point(1, 0), new Point(-1, 0), new Point(0, 1), new Point(0, -1) };
             lines = 0;
+            int linesX = 0;
             foreach (Point p in block)
                 foreach (Point d in dirs)
                 {
@@ -309,8 +314,44 @@ namespace TheyHunger.EditorTools
                     if (walls > 3 || !In(q, w, h) || !target(q)) continue;
                     crossed.UnionWith(cor);
                     lines++;
+                    if (d.X != 0) linesX++;
                 }
+            alongX = linesX * 2 >= lines;
             return crossed;
+        }
+
+        /// <summary>
+        /// The scan lines only cross where both sides are room or door, so the box stops short of the two walls it
+        /// joins. Grow it sideways over every corridor line that has wall at both ends: the new room's outer wall then
+        /// runs on in line with the walls on either side instead of stepping in.
+        /// </summary>
+        private static Rectangle AlignAcross(char[,] cls, int w, int h, Rectangle r, bool alongX)
+        {
+            bool LineOk(int k)
+            {
+                if (alongX)
+                {
+                    if (k < 0 || k >= h || r.Left < 1 || r.Right >= w) return false;
+                    for (int x = r.Left; x < r.Right; x++) if (cls[x, k] != Corridor) return false;
+                    return cls[r.Left - 1, k] == Wall && cls[r.Right, k] == Wall;
+                }
+                if (k < 0 || k >= w || r.Top < 1 || r.Bottom >= h) return false;
+                for (int y = r.Top; y < r.Bottom; y++) if (cls[k, y] != Corridor) return false;
+                return cls[k, r.Top - 1] == Wall && cls[k, r.Bottom] == Wall;
+            }
+            Rectangle before = r;
+            if (alongX)
+            {
+                while (LineOk(r.Top - 1)) r = Rectangle.FromLTRB(r.Left, r.Top - 1, r.Right, r.Bottom);
+                while (LineOk(r.Bottom)) r = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom + 1);
+            }
+            else
+            {
+                while (LineOk(r.Left - 1)) r = Rectangle.FromLTRB(r.Left - 1, r.Top, r.Right, r.Bottom);
+                while (LineOk(r.Right)) r = Rectangle.FromLTRB(r.Left, r.Top, r.Right + 1, r.Bottom);
+            }
+            if (r != before) Log.Write($"  corridor box {before} grown to {r} to line up with the walls beside it");
+            return r;
         }
 
         private static bool OffCross(HashSet<Point> crossed, int w, int h)
@@ -334,6 +375,7 @@ namespace TheyHunger.EditorTools
         private static void Rebuild(char[,] cls, int w, int h, HashSet<Point> region, List<Point> grows)
         {
             foreach (Point p in region) cls[p.X, p.Y] = Room;
+            int[,] nearCorridor = DistanceTo(cls, w, h, Corridor);
             if (grows != null)
             {
                 var roomSet = new HashSet<Point>(grows);
@@ -347,7 +389,7 @@ namespace TheyHunger.EditorTools
                             var q = new Point(p.X + d.X * k, p.Y + d.Y * k);
                             if (!In(q, w, h) || region.Contains(q)) break;
                             if (cls[q.X, q.Y] == Wall) { wall.Add(q); continue; }
-                            if (roomSet.Contains(q)) foreach (Point x in wall) cls[x.X, x.Y] = Room;
+                            if (roomSet.Contains(q)) foreach (Point x in wall) if (nearCorridor[x.X, x.Y] > 2) cls[x.X, x.Y] = Room;
                             break;
                         }
                     }
@@ -435,6 +477,168 @@ namespace TheyHunger.EditorTools
             }
             return changed;
         }
+        /// <summary>
+        /// Walled-up doors and merges leave short lumps (up to 6 px long) on a straight wall's outside. A lump has
+        /// corridor on its outside and at both ends and sits on wall reaching past both ends: it becomes corridor,
+        /// so the wall face runs straight. Wall ends and loose bars (nothing behind them) are not lumps.
+        /// </summary>
+        private static int Debump(char[,] cls, int w, int h)
+        {
+            int removed = 0;
+            for (int pass = 0; pass < 4; pass++)
+            {
+                int before = removed;
+                foreach (bool rows in new[] { true, false })
+                    foreach (int o in new[] { -1, 1 })
+                    {
+                        int lines = rows ? h : w, len = rows ? w : h;
+                        for (int a = 0; a < lines; a++)
+                            for (int b = 0; b < len; )
+                            {
+                                if (At(cls, w, h, rows, a, b) != Wall || At(cls, w, h, rows, a + o, b) != Corridor) { b++; continue; }
+                                int start = b;
+                                while (b < len && At(cls, w, h, rows, a, b) == Wall && At(cls, w, h, rows, a + o, b) == Corridor) b++;
+                                int end = b - 1;
+                                if (end - start + 1 > 6 || At(cls, w, h, rows, a, start - 1) != Corridor || At(cls, w, h, rows, a, end + 1) != Corridor) continue;
+                                bool backed = true;
+                                for (int k = start - 1; k <= end + 1 && backed; k++) backed = At(cls, w, h, rows, a - o, k) == Wall;
+                                if (!backed) continue;
+                                for (int k = start; k <= end; k++) { Put(cls, rows, a, k, Corridor); removed++; }
+                            }
+                    }
+                if (removed == before) break;
+            }
+            return removed;
+        }
+
+        /// <summary>Pixel at position b along line a (a row when rows, else a column); outside the picture is wall.</summary>
+        private static char At(char[,] cls, int w, int h, bool rows, int a, int b)
+        {
+            int x = rows ? b : a, y = rows ? a : b;
+            return x < 0 || y < 0 || x >= w || y >= h ? Wall : cls[x, y];
+        }
+
+        private static void Put(char[,] cls, bool rows, int a, int b, char c)
+        {
+            if (rows) cls[b, a] = c; else cls[a, b] = c;
+        }
+
+        /// <summary>
+        /// A door drawn as a staircase across a room corner reads in the game as a diagonal gap. The two walls that
+        /// meet there are run on to a square corner, and a straight 5 px door is cut in one of them, the one whose
+        /// outside faces the middle of the map more.
+        /// </summary>
+        private static bool StraightenDiagonalDoors(char[,] cls, List<List<Point>> rooms, int w, int h)
+        {
+            bool changed = false;
+            foreach (var room in rooms)
+            {
+                var doorPx = new HashSet<Point>(room.Where(p => Neighbours4(p).Any(q => In(q, w, h) && cls[q.X, q.Y] == Corridor)));
+                while (doorPx.Count > 0)
+                {
+                    // One opening: door pixels touching each other, diagonals included.
+                    var opening = new List<Point>();
+                    var stack = new Stack<Point>(); stack.Push(doorPx.First()); doorPx.Remove(stack.Peek());
+                    while (stack.Count > 0)
+                    {
+                        Point p = stack.Pop(); opening.Add(p);
+                        for (int dx = -1; dx <= 1; dx++)
+                            for (int dy = -1; dy <= 1; dy++)
+                            {
+                                var q = new Point(p.X + dx, p.Y + dy);
+                                if (doorPx.Remove(q)) stack.Push(q);
+                            }
+                    }
+                    Rectangle b = Bounds(opening);
+                    if (b.Width >= 3 && b.Height >= 3 && SquareCorner(cls, w, h, b)) changed = true;
+                }
+            }
+            return changed;
+        }
+
+        private static bool SquareCorner(char[,] cls, int w, int h, Rectangle opening)
+        {
+            Rectangle win = Rectangle.FromLTRB(Math.Max(1, opening.Left - 4), Math.Max(1, opening.Top - 4), Math.Min(w - 1, opening.Right + 4), Math.Min(h - 1, opening.Bottom + 4));
+            // The wall pieces in the window: one upright and one lying, with the opening between their ends.
+            var pieces = new List<List<Point>>();
+            var seen = new HashSet<Point>();
+            for (int x = win.Left; x < win.Right; x++)
+                for (int y = win.Top; y < win.Bottom; y++)
+                {
+                    var s = new Point(x, y);
+                    if (cls[x, y] != Wall || !seen.Add(s)) continue;
+                    var piece = new List<Point>();
+                    var stack = new Stack<Point>(); stack.Push(s);
+                    while (stack.Count > 0)
+                    {
+                        Point p = stack.Pop(); piece.Add(p);
+                        foreach (Point q in Neighbours4(p))
+                            if (win.Contains(q) && cls[q.X, q.Y] == Wall && seen.Add(q)) stack.Push(q);
+                    }
+                    pieces.Add(piece);
+                }
+            var upright = pieces.Where(pc => { var r = Bounds(pc); return r.Height > r.Width; }).ToList();
+            var lying = pieces.Where(pc => { var r = Bounds(pc); return r.Width > r.Height; }).ToList();
+            if (upright.Count != 1 || lying.Count != 1)
+            {
+                // Two straight doors meeting at a pillar also span rows and columns; they are not a staircase.
+                Log.Write($"  opening at {opening} is not one corner ({upright.Count} upright, {lying.Count} lying wall pieces), left as it is");
+                return false;
+            }
+            Rectangle rv = Bounds(upright[0]), rh = Bounds(lying[0]);
+            int vx0 = rv.Left, vx1 = rv.Right - 1, hy0 = rh.Top, hy1 = rh.Bottom - 1;
+            bool armDown = rv.Top > rh.Top, armRight = rh.Left > rv.Left;
+            int right = 0, left = 0, down = 0, up = 0;
+            for (int y = rv.Top; y < rv.Bottom; y++) { if (cls[vx1 + 1, y] == Room) right++; if (cls[vx0 - 1, y] == Room) left++; }
+            for (int x = rh.Left; x < rh.Right; x++) { if (cls[x, hy1 + 1] == Room) down++; if (cls[x, hy0 - 1] == Room) up++; }
+            bool roomRight = right > left, roomDown = down > up;
+            bool convex = roomRight == armRight && roomDown == armDown, concave = roomRight != armRight && roomDown != armDown;
+            if (!convex && !concave) { Log.Write($"  diagonal door at {opening}: room side unclear, left as it is"); return false; }
+
+            for (int x = win.Left; x < win.Right; x++)
+                for (int y = win.Top; y < win.Bottom; y++)
+                {
+                    bool onV = x >= vx0 && x <= vx1 && (armDown ? y >= hy0 : y <= hy1);
+                    bool onH = y >= hy0 && y <= hy1 && (armRight ? x >= vx0 : x <= vx1);
+                    bool sideX = roomRight ? x > vx1 : x < vx0, sideY = roomDown ? y > hy1 : y < hy0;
+                    bool inRoom = convex ? sideX && sideY : sideX || sideY;
+                    if (onV || onH) cls[x, y] = Wall;
+                    else if (inRoom) { if (cls[x, y] == Corridor) cls[x, y] = Room; }
+                    else if (cls[x, y] == Room) cls[x, y] = Corridor;
+                }
+
+            // The door: 5 lanes next to the corner through one of the two walls, room on one side, corridor on the other.
+            double cx = w / 2.0 - (vx0 + vx1) / 2.0, cy = h / 2.0 - (hy0 + hy1) / 2.0;
+            var options = new List<(double score, List<Point> px, string where)>();
+            {
+                var px = new List<Point>(); bool ok = true;
+                for (int i = 1; i <= 5 && ok; i++)
+                {
+                    int y = armDown ? hy1 + i : hy0 - i;
+                    int inner = roomRight ? vx1 + 1 : vx0 - 1, outer = roomRight ? vx0 - 1 : vx1 + 1;
+                    ok = y >= 0 && y < h && inner >= 0 && inner < w && outer >= 0 && outer < w && cls[inner, y] == Room && cls[outer, y] == Corridor;
+                    for (int x = vx0; x <= vx1; x++) px.Add(new Point(x, y));
+                }
+                if (ok) options.Add(((roomRight ? -1 : 1) * cx, px, roomRight ? "left" : "right"));
+            }
+            {
+                var px = new List<Point>(); bool ok = true;
+                for (int i = 1; i <= 5 && ok; i++)
+                {
+                    int x = armRight ? vx1 + i : vx0 - i;
+                    int inner = roomDown ? hy1 + 1 : hy0 - 1, outer = roomDown ? hy0 - 1 : hy1 + 1;
+                    ok = x >= 0 && x < w && inner >= 0 && inner < h && outer >= 0 && outer < h && cls[x, inner] == Room && cls[x, outer] == Corridor;
+                    for (int y = hy0; y <= hy1; y++) px.Add(new Point(x, y));
+                }
+                if (ok) options.Add(((roomDown ? -1 : 1) * cy, px, roomDown ? "top" : "bottom"));
+            }
+            if (options.Count == 0) { Log.Write($"  diagonal door at {opening}: corner squared, but no straight door fits; EnsureDoors will look again"); return true; }
+            var best = options.OrderByDescending(o => o.score).First();
+            foreach (Point p in best.px) cls[p.X, p.Y] = Room;
+            Log.Write($"  diagonal door at {opening}: corner squared, straight 5 px door in the {best.where} wall at {Mid(best.px)}");
+            return true;
+        }
+
         private static HashSet<Point> WallComponent(char[,] cls, int w, int h, Point seed)
         {
             var set = new HashSet<Point> { seed };
