@@ -134,6 +134,7 @@ namespace TABMultiplayer.Net
                     RemoveGold(level, extension.MapDrawer);
                     NarrowEntrances(level, extension.MapDrawer);
                     PlaceOil(level, extension.MapDrawer);
+                    Settlements.ZombieBase.Setup(level, extension, s.Seed);
                     PlaceStarts(level, extension.MapDrawer, Math.Max(1, Settlements.Settlements.Count));
                 }
                 finally

@@ -79,6 +79,7 @@ namespace TABMultiplayer.Settlements
             BuildDestroyGuard.Reset();
             VersusFog.Reset();
             SwarmTargets.Reset();
+            ZombieBase.Reset();
             Stats.Reset();
             Defeat.Reset();
             Colors.Reset();
