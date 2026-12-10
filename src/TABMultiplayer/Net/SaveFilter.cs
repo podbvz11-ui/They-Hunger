@@ -87,7 +87,7 @@ namespace TABMultiplayer.Net
             {
                 Blocked++;
                 if (first) Log.Error("SaveFilter: BLOCKED the type " + __result.FullName + " (" + __result.Assembly.GetName().Name + ") in the host's save: that data is skipped and this client leaves the game");
-                throw new InvalidOperationException("TABMultiplayer: the host's save names a type that is not allowed: " + __result.FullName);
+                throw new InvalidOperationException("They Hunger: the host's save names a type that is not allowed: " + __result.FullName);
             }
             if (first)
                 Log.Info("SaveFilter: a local save uses " + __result.FullName + " (" + __result.Assembly.GetName().Name + "): allowed here, would be blocked in a host's save");

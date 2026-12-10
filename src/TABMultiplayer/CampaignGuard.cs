@@ -28,7 +28,7 @@ namespace TABMultiplayer
     /// </summary>
     internal static class CampaignGuard
     {
-        public const string RecoveredFolderName = "TABMultiplayer-recovered";
+        public const string RecoveredFolderName = "TheyHunger-recovered";
         private const int KeepSnapshots = 10;
         private const long MaxSnapshotBytes = 300L * 1024 * 1024;
         private static readonly string[] SaveExtensions = { ".zxsav", ".zxcampaign", ".zxcheck" };
@@ -192,7 +192,7 @@ namespace TABMultiplayer
                 State.Load(docs);
                 if (State.FirstRun) Log.Info("CampaignGuard: first run (no state file), everything now in Saves counts as seen");
                 MarkSavesSeen(saves);
-                using (var gate = new Mutex(false, @"Local\TABMultiplayer_campaign_guard"))
+                using (var gate = new Mutex(false, @"Local\TheyHunger_campaign_guard"))
                 {
                     bool owned = false;
                     try
@@ -202,7 +202,7 @@ namespace TABMultiplayer
                         Snapshot(docs, saves);
                         // The recovery validates every file it puts back with the game's own check; CheckSaveGame catches its
                         // own errors, so a call on a file that does not exist tells whether the game's code can run it now.
-                        if (Check(Path.Combine(saves, "TABMultiplayer-probe.zxsav")) != null) { Recover(docs, saves, folders); MirrorCampaigns(); PruneMirror(); }
+                        if (Check(Path.Combine(saves, "TheyHunger-probe.zxsav")) != null) { Recover(docs, saves, folders); MirrorCampaigns(); PruneMirror(); }
                         else
                         {
                             Log.Info("CampaignGuard: recovery postponed to the first main-menu frame");
@@ -317,7 +317,7 @@ namespace TABMultiplayer
             {
                 lock (Gate)
                 {
-                    _path = Path.Combine(docs, "TABMultiplayer", "save-guard-state.txt");
+                    _path = Path.Combine(docs, "TheyHunger", "save-guard-state.txt");
                     Seen.Clear();
                     Handled.Clear();
                     FirstRun = !File.Exists(_path);
@@ -452,7 +452,7 @@ namespace TABMultiplayer
             MarkSavesSeen(saves);
             var lines = new List<string>();
             if (restored.Count > 0)
-                lines.Add("TAB Multiplayer found " + Names(restored.Select(r => r.Name)) + " in " + Sources(restored.Select(r => r.Label))
+                lines.Add("They Hunger found " + Names(restored.Select(r => r.Name)) + " in " + Sources(restored.Select(r => r.Label))
                           + " and put " + (restored.Count == 1 ? "it" : "them") + " back into your Saves folder.");
             if (kept.Count > 0)
                 lines.Add((kept.Count == 1 ? "A newer copy of " : "Newer copies of ") + Names(kept.Select(k => k.Name)) + (kept.Count == 1 ? " was" : " were") + " found in " + Sources(kept.Select(k => k.Label))
@@ -579,7 +579,7 @@ namespace TABMultiplayer
 
         private static void RecoverLocked(string docs, string saves, List<(string Label, string Path, SourceKind Kind)> folders)
         {
-            using (var gate = new Mutex(false, @"Local\TABMultiplayer_campaign_guard"))
+            using (var gate = new Mutex(false, @"Local\TheyHunger_campaign_guard"))
             {
                 bool owned = false;
                 try
@@ -597,7 +597,7 @@ namespace TABMultiplayer
         /// <summary>Before a change: every campaign file of Saves with its companions into TABMultiplayer\campaign-backups\&lt;time&gt;.</summary>
         private static string BackUp(string docs, string saves)
         {
-            string dir = Path.Combine(docs, "TABMultiplayer", "campaign-backups", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            string dir = Path.Combine(docs, "TheyHunger", "campaign-backups", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
             int n = 0;
             if (Directory.Exists(saves))
                 foreach (string id in Directory.GetFiles(saves, "*.zxcampaign").Select(BaseId).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -636,7 +636,7 @@ namespace TABMultiplayer
                 if (files.Count == 0) { Log.Info("CampaignGuard: snapshot skipped, Saves has no save files"); return; }
                 long total = files.Sum(f => f.Length);
                 if (total > MaxSnapshotBytes) { Log.Info("CampaignGuard: snapshot skipped, Saves holds " + total / (1024 * 1024) + " MB (limit 300 MB)"); return; }
-                string root = Path.Combine(docs, "TABMultiplayer", "save-backups");
+                string root = Path.Combine(docs, "TheyHunger", "save-backups");
                 List<DirectoryInfo> old = Directory.Exists(root)
                     ? new DirectoryInfo(root).GetDirectories().Where(d => IsSnapshotName(d.Name)).OrderByDescending(d => d.Name, StringComparer.Ordinal).ToList()
                     : new List<DirectoryInfo>();
@@ -751,7 +751,7 @@ namespace TABMultiplayer
             Action pending = _pendingRecovery;
             if (pending == null) return;
             _pendingRecovery = null;
-            if (Check(Path.Combine(Determinism.SaveRestorer.SavesFolder, "TABMultiplayer-probe.zxsav")) == null)
+            if (Check(Path.Combine(Determinism.SaveRestorer.SavesFolder, "TheyHunger-probe.zxsav")) == null)
                 Log.Info("CampaignGuard: the game's save check is still not usable; recovering without it");
             try { pending(); }
             catch (Exception ex) { Log.Error("CampaignGuard: postponed recovery failed", ex); }
@@ -791,7 +791,7 @@ namespace TABMultiplayer
                 if (!(zx?.CurrentGameSystem is ZXSystem_StartScreen) || zx.ChangingScene || zx.IsLoading) return;
                 _noticeShown = true;
                 if (_autoRun) { Log.Info("CampaignGuard: notice not shown (AutoRun)"); return; }
-                ZX.GUI.ZXMessageBox.ShowOK("TAB Multiplayer: saves recovered", _notice, null);
+                ZX.GUI.ZXMessageBox.ShowOK("They Hunger: saves recovered", _notice, null);
                 Log.Info("CampaignGuard: notice shown");
             }
             catch (Exception ex) { Log.Error("CampaignGuard: could not show the notice", ex); }

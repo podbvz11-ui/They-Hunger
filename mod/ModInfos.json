@@ -1,8 +1,8 @@
 {
-  "Id": "nl.tabmultiplayer",
-  "Name": "TAB Multiplayer",
+  "Id": "theyhunger",
+  "Name": "They Hunger",
   "Version": "0.1.0",
-  "Description": "Multiplayer for 2-4 players: one settlement together, co-op with a colony each, or versus. Steam invites, LAN or IP. Opens with the Multiplayer button in the main menu.",
+  "Description": "They Hunger: build walls and survive together. A co-op survival mode for They Are Billions, based on TAB Multiplayer by patatties. Steam invites, LAN or IP. Opens with the They Hunger button in the main menu.",
   "RequiredModLoaderVersion": "1.1.9",
   "ShowInCustomLevels": false
 }

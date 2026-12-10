@@ -69,7 +69,7 @@ namespace TABMultiplayer
             try
             {
                 string path = typeof(BuildInfo).Assembly.Location;
-                if (string.IsNullOrEmpty(path)) path = Path.Combine(ModEntry.Mod.ModPath, "TABMultiplayer.dll");
+                if (string.IsNullOrEmpty(path)) path = Path.Combine(ModEntry.Mod.ModPath, "TheyHunger.dll");
                 using (var sha = SHA256.Create())
                 using (FileStream file = File.OpenRead(path))
                 {

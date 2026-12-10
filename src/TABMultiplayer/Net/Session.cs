@@ -43,7 +43,7 @@ namespace TABMultiplayer.Net
         public const int DefaultPort = 27750;
         public const int MaxPlayers = Lockstep.MaxPlayers;
         private const int ChunkBytes = 256 * 1024;
-        public const string SessionSaveFolderName = "TABMultiplayer-session";
+        public const string SessionSaveFolderName = "TheyHunger-session";
 
         // Never red: that is the zombies (user, 2026-12-01).
         public static readonly string[] ColorNames = { "Blue", "Green", "Yellow", "Purple" };
@@ -156,7 +156,7 @@ namespace TABMultiplayer.Net
 
         /// <summary>LAN discovery answer for this lobby (called on the responder thread; reads simple fields only).</summary>
         public static string LanAnswer() =>
-            "TABMP!|1|" + Clean(Slots[0].Name) + "|" + TcpPort + "|" + Slots.Count(s => s.Taken) + "|" + Slots.Count(s => s.Taken || s.Open)
+            "THGR!|1|" + Clean(Slots[0].Name) + "|" + TcpPort + "|" + Slots.Count(s => s.Taken) + "|" + Slots.Count(s => s.Taken || s.Open)
             + "|" + BuildInfo.Id + "|" + Current + "|" + Clean(SaveName) + "|" + (HasPassword ? 1 : 0)
             // Lobby browser (2026-12-04): mode, what is played, rules. Older versions read only the fields before.
             + "|" + GameModeNames[(int)Kind] + "|" + (Mode == "save" ? SaveName ?? "" : "New map: " + MapSettings.Describe()).Replace("|", "/") + "|" + SteamNet.RulesText();
@@ -274,7 +274,7 @@ namespace TABMultiplayer.Net
             Slot slot = Slots.FirstOrDefault(s => s.Open && !s.Taken);
             if (protocol != ProtocolVersion.ToString(CultureInfo.InvariantCulture)) refuse = "Different lobby protocol (" + protocol + ", the host has " + ProtocolVersion + ").";
             else if (_passwordHash.Length > 0 && (p.Length < 5 || p[4] != _passwordHash)) refuse = "Wrong or missing password.";
-            else if (build != BuildInfo.Id) refuse = "Different build of TAB Multiplayer. Host: " + BuildInfo.Id + " (" + BuildInfo.BuiltUtc + " UTC), you: " + build + ". Install the same zip as the host.";
+            else if (build != BuildInfo.Id) refuse = "Different build of They Hunger. Host: " + BuildInfo.Id + " (" + BuildInfo.BuiltUtc + " UTC), you: " + build + ". Install the same zip as the host.";
             else if ((p.Length > 5 ? p[5] : "orig") != Determinism.OwnPhysics.Tag)
                 refuse = "Different physics library (host: " + Determinism.OwnPhysics.Tag + ", you: " + (p.Length > 5 ? p[5] : "orig") + "). The mod could not load its own on one PC (Smart App Control?); see the log.";
             else if (Current == Phase.InGame && IsRejoin(name, out Slot back))

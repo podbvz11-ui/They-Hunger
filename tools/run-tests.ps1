@@ -1,7 +1,7 @@
 # Unattended determinism test. Starts the game in batches; the mod's AutoRun loads the savegame,
 # unpauses, records and closes the game. With -Parallel N each batch runs N instances at the same time
 # (each instance claims its own slot, log, savegame copy and run folder).
-# Requires in Mods\TABMultiplayer\TABMultiplayer.ini:
+# Requires in Mods\TheyHunger\TheyHunger.ini:
 #   AutoRun = <savegame>, RestoreSaveOnStart = <savegame>,
 #   ModeSequence = one entry per batch (each instance keeps its own progress), e.g. MP,MP
 # Resets the ModeSequence state, moves old runs aside, and compares all new runs pairwise.
@@ -32,7 +32,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 foreach ($kv in ($Env -split ";" | Where-Object { $_.Trim() })) { $k, $v = $kv -split "=", 2; Set-Item -Path "env:$($k.Trim())" -Value $v; Write-Host "env $($k.Trim())=$v" }
-$mod = Join-Path $GameDir "Mods\TABMultiplayer"
+$mod = Join-Path $GameDir "Mods\TheyHunger"
 $runsDir = Join-Path $mod "runs"
 $exe = Join-Path $GameDir "TheyAreBillions.exe"
 
@@ -347,7 +347,7 @@ if ((Get-GameProcesses).Count -gt 0) { throw "The game is already running. Close
 Assert-ModDllLoads $GameDir # a build blocked by Smart App Control would only show up as a timeout
 
 # ---- test settings for this run (the player's ini is restored at the end) ----
-$iniPath = Join-Path $mod "TABMultiplayer.ini"
+$iniPath = Join-Path $mod "TheyHunger.ini"
 $iniBackup = "$iniPath.before-run-tests"
 if (-not (Test-Path $iniBackup)) { Copy-Item $iniPath $iniBackup }
 # The game saves its options on exit; a test window with different options must not overwrite the player's.
@@ -433,7 +433,7 @@ for ($i = 1; $i -le $Runs; $i++) {
         $now = Get-Date
         Watch-Dialogs
         # Forward new errors and desyncs from the mod logs as they happen.
-        foreach ($log in Get-ChildItem $mod -Filter "TABMultiplayer*.log" -ErrorAction SilentlyContinue) {
+        foreach ($log in Get-ChildItem $mod -Filter "TheyHunger*.log" -ErrorAction SilentlyContinue) {
             if (-not $logPos.ContainsKey($log.Name)) { $logPos[$log.Name] = if ($log.LastWriteTime -lt $batchStart) { $log.Length } else { 0 } }
             if ($log.Length -lt $logPos[$log.Name]) { $logPos[$log.Name] = 0 }
             if ($log.Length -eq $logPos[$log.Name]) { continue }
@@ -508,10 +508,10 @@ for ($i = 1; $i -le $Runs; $i++) {
     # Keep this batch's mod logs: the next batch's game start overwrites them.
     $logKeep = Join-Path $runsDir ("_logs\" + $batchStart.ToString("yyyyMMdd-HHmmss") + "-batch$i")
     New-Item -ItemType Directory -Force $logKeep | Out-Null
-    Get-ChildItem $mod -Filter "TABMultiplayer*.log" | Copy-Item -Destination $logKeep
+    Get-ChildItem $mod -Filter "TheyHunger*.log" | Copy-Item -Destination $logKeep
     $elapsed = [int]((Get-Date) - $batchStart).TotalSeconds
     Write-Note "batch $i took $elapsed s ($($script:nudges) watchdog nudges so far)"
-    Get-ChildItem $mod -Filter "TABMultiplayer*.log" | ForEach-Object {
+    Get-ChildItem $mod -Filter "TheyHunger*.log" | ForEach-Object {
         $name = $_.Name
         Get-Content $_.FullName | Select-String 'instance|AutoRun|finished|ERROR|LIVE FIX|RESYNC' | ForEach-Object { "   [$name] " + $_.Line }
     }

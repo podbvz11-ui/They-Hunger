@@ -24,13 +24,13 @@ namespace TABMultiplayer
     /// </summary>
     internal static class Updater
     {
-        private const string LatestRelease = "https://api.github.com/repos/patatties/TABMultiplayer/releases/latest";
-        private const string AssetName = "TABMultiplayer.zip";
+        private const string LatestRelease = "https://api.github.com/repos/podbvz11-ui/They-Hunger/releases/latest";
+        private const string AssetName = "TheyHunger.zip";
 
         /// <summary>Returns true when an update was installed and the game is restarting (stop loading the mod).</summary>
         public static bool CheckAndUpdate(string modPath, bool enabled)
         {
-            string dllPath = Path.Combine(modPath, "TABMultiplayer.dll");
+            string dllPath = Path.Combine(modPath, "TheyHunger.dll");
             try
             {
                 string old = dllPath + ".old";
@@ -81,8 +81,8 @@ namespace TABMultiplayer
                 byte[] dll = null;
                 using (var archive = new ZipArchive(new MemoryStream(zip), ZipArchiveMode.Read))
                 {
-                    ZipArchiveEntry entry = archive.Entries.FirstOrDefault(e => e.Name.Equals("TABMultiplayer.dll", StringComparison.OrdinalIgnoreCase));
-                    if (entry == null) { Log.Error("Updater: " + AssetName + " has no TABMultiplayer.dll"); return false; }
+                    ZipArchiveEntry entry = archive.Entries.FirstOrDefault(e => e.Name.Equals("TheyHunger.dll", StringComparison.OrdinalIgnoreCase));
+                    if (entry == null) { Log.Error("Updater: " + AssetName + " has no TheyHunger.dll"); return false; }
                     using (var s = entry.Open())
                     using (var m = new MemoryStream())
                     {
@@ -119,7 +119,7 @@ namespace TABMultiplayer
             var request = (HttpWebRequest)WebRequest.Create(url);
             request.Timeout = timeoutMs;
             request.ReadWriteTimeout = timeoutMs;
-            request.UserAgent = "TABMultiplayer-updater";
+            request.UserAgent = "TheyHunger-updater";
             request.Accept = "application/vnd.github+json, application/octet-stream";
             using (var response = (HttpWebResponse)request.GetResponse())
             using (Stream s = response.GetResponseStream())

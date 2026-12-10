@@ -325,7 +325,7 @@ namespace TABMultiplayer.Net
             Session.Post(() =>
             {
                 try { PauseVote.SetPausedDirect(DXGame.Current, true); } catch { }
-                ShowOnScreen("REPLAY DESYNC AT TICK " + tick + " (details in TABMultiplayer.log)", System.Drawing.Color.OrangeRed);
+                ShowOnScreen("REPLAY DESYNC AT TICK " + tick + " (details in TheyHunger.log)", System.Drawing.Color.OrangeRed);
             });
         }
 

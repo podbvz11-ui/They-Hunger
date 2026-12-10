@@ -12,7 +12,7 @@ namespace TABMultiplayer
     /// </summary>
     public class ModEntry : IModEntry
     {
-        public const string HarmonyId = "nl.tabmultiplayer.mod";
+        public const string HarmonyId = "theyhunger.mod";
 
         internal static Mod Mod { get; private set; }
         internal static Harmony Harmony { get; private set; }
@@ -39,7 +39,7 @@ namespace TABMultiplayer
                 IsWorkshopCopy = folder.Length > 0 && folder.All(char.IsDigit);
                 if (!IsWorkshopCopy) return;
                 string data = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                    "My Games", "They Are Billions", "TABMultiplayer");
+                    "My Games", "They Are Billions", "TheyHunger");
                 System.IO.Directory.CreateDirectory(data);
                 DataPath = data;
             }
@@ -72,7 +72,7 @@ namespace TABMultiplayer
             try { System.IO.File.WriteAllText(System.IO.Path.Combine(DataPath, "instance" + Instance.FileSuffix + ".pid"), System.Diagnostics.Process.GetCurrentProcess().Id.ToString()); } catch { }
             try
             {
-                Log.Info("TABMultiplayer " + BuildInfo.Describe() + " loaded (instance " + Instance.Id + ").");
+                Log.Info("They Hunger " + BuildInfo.Describe() + " loaded (instance " + Instance.Id + ").");
                 Log.Info("Mod path: " + mod.ModPath + (IsWorkshopCopy ? " (Steam Workshop copy; data in " + DataPath + ")" : ""));
                 // Research (own physics build): is the game's physics library already loaded when the mod starts?
                 Log.Info("Physics library loaded before the mod: " + (GetModuleHandle("DXPhysicsNative.dll") != System.IntPtr.Zero));

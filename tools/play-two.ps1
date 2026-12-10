@@ -16,9 +16,9 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
-$mod = Join-Path $GameDir "Mods\TABMultiplayer"
-$ini = Join-Path $mod "TABMultiplayer.ini"
-$backup = Join-Path $mod "TABMultiplayer.ini.before-play"
+$mod = Join-Path $GameDir "Mods\TheyHunger"
+$ini = Join-Path $mod "TheyHunger.ini"
+$backup = Join-Path $mod "TheyHunger.ini.before-play"
 $exe = Join-Path $GameDir "TheyAreBillions.exe"
 
 function Get-GameProcesses { @(Get-Process TheyAreBillions -ErrorAction SilentlyContinue) }
@@ -112,7 +112,7 @@ finally {
     if (Test-Path $backup) { Copy-Item $backup $ini -Force; Remove-Item $backup }
     Get-ChildItem $mod -Filter "ModeSequence*.state" -ErrorAction SilentlyContinue | Remove-Item
     Write-Step "Original ini restored."
-    $logs = Get-ChildItem $mod -Filter "TABMultiplayer*.log"
+    $logs = Get-ChildItem $mod -Filter "TheyHunger*.log"
     foreach ($log in $logs) {
         Write-Host "== $($log.Name)"
         Get-Content $log.FullName | Select-String "Lockstep:|PauseVote:|DESYNC|ERROR|AutoRun:" | ForEach-Object { "   " + $_.Line }

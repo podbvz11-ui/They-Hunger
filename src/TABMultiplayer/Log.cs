@@ -22,8 +22,8 @@ namespace TABMultiplayer
 
         public static void Init(string modPath)
         {
-            _path = Path.Combine(modPath, "TABMultiplayer" + Instance.FileSuffix + ".log");
-            PreviousPath = Path.Combine(modPath, "TABMultiplayer" + Instance.FileSuffix + ".previous.log");
+            _path = Path.Combine(modPath, "TheyHunger" + Instance.FileSuffix + ".log");
+            PreviousPath = Path.Combine(modPath, "TheyHunger" + Instance.FileSuffix + ".previous.log");
             lock (Gate)
             {
                 // Keep the previous run's log: it shows how that run ended (a hang on exit, a crash).
@@ -50,7 +50,7 @@ namespace TABMultiplayer
                         File.AppendAllText(_path, line + Environment.NewLine, Encoding.UTF8);
                     }
                 }
-                DXVision.DXLog.Write("[TABMultiplayer] " + message);
+                DXVision.DXLog.Write("[TheyHunger] " + message);
             }
             catch
             {

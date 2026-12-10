@@ -30,7 +30,7 @@ namespace TABMultiplayer.Net
         public enum LobbyKind { Off, FriendsOnly, Public }
 
         private const int Channel = 1;
-        private const string Marker = "tabmp";
+        private const string Marker = "theyhunger";
 
         public static bool Ready { get; private set; }
         public static CSteamID Lobby { get; private set; } = CSteamID.Nil;
@@ -393,7 +393,7 @@ namespace TABMultiplayer.Net
             if (build != BuildInfo.Id)
             {
                 LeaveLobby();
-                Session.JoinFailed(_joinGen, "The host has a different build of TAB Multiplayer (" + build + ", you have " + BuildInfo.Id + "). Install the same zip as the host.");
+                Session.JoinFailed(_joinGen, "The host has a different build of They Hunger (" + build + ", you have " + BuildInfo.Id + "). Install the same zip as the host.");
                 return;
             }
             Session.JoinOverLink(_joinGen, _joinName, _joinPasswordHash, (onMessage, onClosed) => NewLink(owner, onMessage, onClosed));

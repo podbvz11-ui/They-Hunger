@@ -1,6 +1,6 @@
 # Follows run-tests.progress.log (shared read, no lock) and prints the lines that matter, for a monitor.
 param(
-    [string]$Path = "F:\SteamLibrary\steamapps\common\They Are Billions\Mods\TABMultiplayer\run-tests.progress.log",
+    [string]$Path = "F:\SteamLibrary\steamapps\common\They Are Billions\Mods\TheyHunger\run-tests.progress.log",
     [string]$Pattern = "STALL|RECOVERED|TIMEOUT|ERROR|DESYNC|DIALOG|took|== Batch|=== run-tests|finished runs"
 )
 $pos = if (Test-Path $Path) { (Get-Item $Path).Length } else { 0 }

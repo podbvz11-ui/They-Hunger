@@ -12,7 +12,7 @@ namespace TABMultiplayer
     /// </summary>
     internal sealed class Config
     {
-        public const string FileName = "TABMultiplayer.ini";
+        public const string FileName = "TheyHunger.ini";
 
         /// <summary>Switch the game into its built-in multiplayer mode (DXGame.IsIADeterministic).</summary>
         public bool DeterministicMode { get; private set; }
@@ -40,7 +40,7 @@ namespace TABMultiplayer
 
         /// <summary>
         /// Savegame name (without extension) to restore on every game start from
-        /// Mods\TABMultiplayer\pinned-saves. The game saves automatically on exit, so without
+        /// Mods\TheyHunger\pinned-saves. The game saves automatically on exit, so without
         /// this every test run would start where the previous one ended.
         /// </summary>
         public string RestoreSaveOnStart { get; private set; } = "";
@@ -517,7 +517,7 @@ namespace TABMultiplayer
         }
 
         private const string DefaultFile =
-@"# TABMultiplayer settings. Re-read every time a level/savegame loads.
+@"# They Hunger settings. Re-read every time a level/savegame loads.
 
 # false = normal singleplayer simulation, true = the game's built-in multiplayer/deterministic mode
 DeterministicMode = false
@@ -539,7 +539,7 @@ PauseWhenDone = true
 # Progress is kept in ModeSequence.state (delete it to start over). Empty = use DeterministicMode.
 ModeSequence =
 
-# Optional: savegame name (no extension) restored from Mods\TABMultiplayer\pinned-saves on every
+# Optional: savegame name (no extension) restored from Mods\TheyHunger\pinned-saves on every
 # game start, because the game saves automatically on exit. Restart the game between test runs.
 RestoreSaveOnStart =
 
@@ -548,7 +548,7 @@ RestoreSaveOnStart =
         /// <summary>The default ini written by mod 0.1.0 and earlier: every solo game recorded a minute and then paused.
         /// An ini that still matches it exactly is replaced once by DefaultFile (MigrateLegacyDefault).</summary>
         private const string LegacyDefaultFile =
-@"# TABMultiplayer settings. Re-read every time a level/savegame loads.
+@"# They Hunger settings. Re-read every time a level/savegame loads.
 
 # false = normal singleplayer simulation, true = the game's built-in multiplayer/deterministic mode
 DeterministicMode = false
@@ -569,7 +569,7 @@ PauseWhenDone = true
 # Progress is kept in ModeSequence.state (delete it to start over). Empty = use DeterministicMode.
 ModeSequence =
 
-# Optional: savegame name (no extension) restored from Mods\TABMultiplayer\pinned-saves on every
+# Optional: savegame name (no extension) restored from Mods\TheyHunger\pinned-saves on every
 # game start, because the game saves automatically on exit. Restart the game between test runs.
 RestoreSaveOnStart =
 

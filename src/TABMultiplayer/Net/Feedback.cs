@@ -32,8 +32,11 @@ namespace TABMultiplayer.Net
         private const long GameZipMaxBytes = 4L * 1024 * 1024;
 
         private const string Key = "TABMP-feedback";
-        private const string Scrambled =
-            "PDU2PSMXSUoBDRECDBkwbyEiPQIHFQxLFQQBAzsuKT5/HFNdVVdXVFZTY3VweWYYUVFQXE0pLgMxdnomHGZWAVACLlkaWTYTNB4BfC0NLFQ4EVQTYA8rNzocE1M0DSA1MyAOdQAgYEdRIBQQOlQJWTkrdSE+RT4pKQ==";
+        // They Hunger: the upstream webhook (the original developer's Discord) is removed, so our players' reports never go
+        // there. Empty = in-game feedback is off; Send tells the player where to report instead. Put our own scrambled
+        // webhook here (XOR with Key, base64) to turn it on again.
+        private const string Scrambled = "";
+        private const string IssuesUrl = "github.com/podbvz11-ui/They-Hunger/issues";
 
         private static readonly Stopwatch SinceLast = new Stopwatch();
         private static int _sent;
@@ -58,6 +61,7 @@ namespace TABMultiplayer.Net
         public static bool Send(string text, string player, bool attachLogs)
         {
             text = (text ?? "").Trim();
+            if (Scrambled.Length == 0) { _status = "In-game feedback is off in this build. Please report problems at " + IssuesUrl; return false; }
             if (_busy) { _status = "Still sending the last feedback..."; return false; }
             if (SinceLast.IsRunning && SinceLast.Elapsed.TotalSeconds < CooldownSec)
             {
@@ -130,10 +134,10 @@ namespace TABMultiplayer.Net
                 AddBytes(zip, "info.txt", Encoding.UTF8.GetBytes(info.ToString()));
                 AddBytes(zip, "feedback.txt", Encoding.UTF8.GetBytes(text));
                 byte[] log = Tail(Log.FilePath, smallLogs ? ModLogTailBytes / 4 : ModLogTailBytes);
-                if (log != null) AddBytes(zip, "TABMultiplayer.log", log);
+                if (log != null) AddBytes(zip, "TheyHunger.log", log);
                 // The previous run's log: how it ended (the "Exit:" lines of a hang on Exit to desktop, 2026-12-10).
                 byte[] prev = Tail(Log.PreviousPath, ModLogTailBytes / 8);
-                if (prev != null) AddBytes(zip, "TABMultiplayer.previous.log", prev);
+                if (prev != null) AddBytes(zip, "TheyHunger.previous.log", prev);
                 string zxLog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", "They Are Billions", "ZXLog.txt");
                 byte[] zx = Tail(zxLog, smallLogs ? ZxLogTailBytes / 4 : ZxLogTailBytes);
                 if (zx != null) AddBytes(zip, "ZXLog.txt", zx);

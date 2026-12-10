@@ -15,8 +15,8 @@ param(
     [string]$Extra = ""
 )
 $ErrorActionPreference = "Stop"
-$mod = Join-Path $GameDir "Mods\TABMultiplayer"
-$ini = Join-Path $mod "TABMultiplayer.ini"
+$mod = Join-Path $GameDir "Mods\TheyHunger"
+$ini = Join-Path $mod "TheyHunger.ini"
 $backup = "$ini.before-ui-check"
 $exe = Join-Path $GameDir "TheyAreBillions.exe"
 New-Item -ItemType Directory -Force $OutDir | Out-Null

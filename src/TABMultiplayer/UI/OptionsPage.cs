@@ -44,7 +44,7 @@ namespace TABMultiplayer.UI
             if (_lastWindow != null) _lastWindow.TabControl.SelectedIndex = 99; // clamped to the last page
         }
 
-        private static void AddPage(ZXWindowTab window) => Build(window.AddPage("Multiplayer").Panel);
+        private static void AddPage(ZXWindowTab window) => Build(window.AddPage("They Hunger").Panel);
 
         /// <summary>One setting: an ini key, its choices (ini value, label, what it does).</summary>
         private sealed class Row
@@ -171,7 +171,7 @@ namespace TABMultiplayer.UI
             var zipNote = new DXTextObject
             {
                 TextRenderer = TextTemplates.Interface.get_Normal().GetNewStyle(null, ContentAlignment.TopLeft),
-                Text = "Every game zip is kept in " + (ModEntry.IsWorkshopCopy ? "Documents\\My Games\\They Are Billions\\TABMultiplayer" : "Mods\\TABMultiplayer") + "\\game-zips and also copied here (for example a network drive).",
+                Text = "Every game zip is kept in " + (ModEntry.IsWorkshopCopy ? "Documents\\My Games\\They Are Billions\\TheyHunger" : "Mods\\TheyHunger") + "\\game-zips and also copied here (for example a network drive).",
                 MouseClickInteractionEnabled = false,
                 ColorHue = Color.LightGray,
             };

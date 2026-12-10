@@ -1,4 +1,4 @@
-# Compares two determinism-test runs (folders under <game>\Mods\TABMultiplayer\runs).
+# Compares two determinism-test runs (folders under <game>\Mods\TheyHunger\runs).
 # Reports the first tick where the state checksum differs and, from the first per-entity
 # dump that differs, which entities diverged.
 #
@@ -7,7 +7,7 @@
 param(
     [string]$A,
     [string]$B,
-    [string]$RunsDir = "F:\SteamLibrary\steamapps\common\They Are Billions\Mods\TABMultiplayer\runs",
+    [string]$RunsDir = "F:\SteamLibrary\steamapps\common\They Are Billions\Mods\TheyHunger\runs",
     [int]$MaxRows = 20
 )
 $ErrorActionPreference = "Stop"

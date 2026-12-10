@@ -1,7 +1,7 @@
-# TAB Multiplayer installer: installs TABModLoader 1.1.9 and the latest TAB Multiplayer mod into They Are Billions.
+# They Hunger installer: installs TABModLoader 1.1.9 and the latest They Hunger mod into They Are Billions.
 #
 # One line in PowerShell (no admin needed in most cases):
-#   irm https://raw.githubusercontent.com/patatties/TABMultiplayer/master/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/podbvz11-ui/They-Hunger/main/install.ps1 | iex
 #
 # Or with options, after downloading this file:
 #   powershell -ExecutionPolicy Bypass -File install.ps1 [-GameDir "D:\Games\They Are Billions"] [-Uninstall] [-Force]
@@ -10,9 +10,9 @@
 #   1. finds the game through Steam (all Steam library folders), or uses -GameDir;
 #   2. installs the mod loader: downloads TABModLoader 1.1.9 from Codeberg, checks its SHA256, keeps the original game
 #      program as TheyAreBillions.original.exe and puts the loader in its place (skipped when already installed);
-#   3. installs the mod: the latest TABMultiplayer.zip from GitHub into Mods\TABMultiplayer (your settings, logs and
+#   3. installs the mod: the latest TheyHunger.zip from GitHub into Mods\TheyHunger (your settings, logs and
 #      recordings stay). After that the mod updates itself at every game start.
-# -Uninstall puts the original game program back and removes Mods\TABMultiplayer.
+# -Uninstall puts the original game program back and removes Mods\TheyHunger.
 param(
     [string]$GameDir = "",
     [switch]$Uninstall,
@@ -27,10 +27,10 @@ $ProgressPreference = "SilentlyContinue" # much faster downloads in Windows Powe
 $LoaderUrl = "https://codeberg.org/JKstring/TABModLoader/releases/download/v1.1.9/ModLoaderUpdate.zip"
 $LoaderZipSha256 = "3B4A08605163AE4E5FEBB4726F98761A09CD05EB3148CF5ABFD56F7F2405C12B"
 $GameVersion = "1.0.14.29"
-$ReleaseApi = "https://api.github.com/repos/patatties/TABMultiplayer/releases/latest"
+$ReleaseApi = "https://api.github.com/repos/podbvz11-ui/They-Hunger/releases/latest"
 
 function Say([string]$text, [string]$color = "Gray") { Write-Host $text -ForegroundColor $color }
-function Fail([string]$text) { Say ""; Say "STOPPED: $text" "Red"; Say ""; throw "TAB Multiplayer installer: $text" }
+function Fail([string]$text) { Say ""; Say "STOPPED: $text" "Red"; Say ""; throw "They Hunger installer: $text" }
 
 function Find-GameDir {
     $roots = @()
@@ -56,12 +56,12 @@ function Find-GameDir {
 function Get-Sha256([string]$path) { (Get-FileHash $path -Algorithm SHA256).Hash }
 
 function Download([string]$url, [string]$to) {
-    try { Invoke-WebRequest -Uri $url -OutFile $to -UseBasicParsing -UserAgent "TABMultiplayer-installer" }
+    try { Invoke-WebRequest -Uri $url -OutFile $to -UseBasicParsing -UserAgent "TheyHunger-installer" }
     catch { Fail "Could not download $url ($($_.Exception.Message)). Check your internet connection and try again." }
 }
 
 Say ""
-Say "=== TAB Multiplayer installer ===" "Cyan"
+Say "=== They Hunger installer ===" "Cyan"
 
 # ---- 1. the game ----
 if (-not $GameDir) { $GameDir = Find-GameDir }
@@ -75,7 +75,7 @@ if (Get-Process TheyAreBillions -ErrorAction SilentlyContinue) { Fail "They Are 
 $exe = Join-Path $GameDir "TheyAreBillions.exe"
 $original = Join-Path $GameDir "TheyAreBillions.original.exe"
 $mods = Join-Path $GameDir "Mods"
-$modDir = Join-Path $mods "TABMultiplayer"
+$modDir = Join-Path $mods "TheyHunger"
 
 try {
     # ---- uninstall ----
@@ -88,12 +88,12 @@ try {
         else {
             Say "No TheyAreBillions.original.exe found. To restore the game: Steam > right-click They Are Billions > Properties > Installed Files > Verify integrity of game files." "Yellow"
         }
-        if (Test-Path $modDir) { Remove-Item $modDir -Recurse -Force; Say "Removed Mods\TABMultiplayer." "Green" }
+        if (Test-Path $modDir) { Remove-Item $modDir -Recurse -Force; Say "Removed Mods\TheyHunger." "Green" }
         Say "Done. They Are Billions starts normally again." "Green"
         return
     }
 
-    $temp = Join-Path ([IO.Path]::GetTempPath()) ("TABMultiplayer-install-" + [guid]::NewGuid().ToString("N"))
+    $temp = Join-Path ([IO.Path]::GetTempPath()) ("TheyHunger-install-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Force $temp | Out-Null
     try {
         # ---- 2. the mod loader ----
@@ -127,20 +127,20 @@ try {
 
         # ---- 3. the mod ----
         Say ""
-        Say "Step 2/2: TAB Multiplayer (latest release)" "Cyan"
-        try { $release = Invoke-RestMethod -Uri $ReleaseApi -UseBasicParsing -Headers @{ "User-Agent" = "TABMultiplayer-installer" } }
+        Say "Step 2/2: They Hunger (latest release)" "Cyan"
+        try { $release = Invoke-RestMethod -Uri $ReleaseApi -UseBasicParsing -Headers @{ "User-Agent" = "TheyHunger-installer" } }
         catch { Fail "Could not read the latest release from GitHub ($($_.Exception.Message))." }
-        $asset = $release.assets | Where-Object { $_.name -eq "TABMultiplayer.zip" } | Select-Object -First 1
-        if (-not $asset) { Fail "The latest release has no TABMultiplayer.zip." }
+        $asset = $release.assets | Where-Object { $_.name -eq "TheyHunger.zip" } | Select-Object -First 1
+        if (-not $asset) { Fail "The latest release has no TheyHunger.zip." }
         $build = if ($release.body -match "build ([0-9A-F]{12})") { $Matches[1] } else { "?" }
-        $modZip = Join-Path $temp "TABMultiplayer.zip"
+        $modZip = Join-Path $temp "TheyHunger.zip"
         Download $asset.browser_download_url $modZip
         Expand-Archive $modZip -DestinationPath (Join-Path $temp "mod") -Force
-        $files = Get-ChildItem (Join-Path $temp "mod") -Recurse -File | Where-Object { $_.Name -in "TABMultiplayer.dll", "ModInfos.json" }
-        if (-not ($files | Where-Object Name -eq "TABMultiplayer.dll")) { Fail "TABMultiplayer.zip does not contain TABMultiplayer.dll." }
+        $files = Get-ChildItem (Join-Path $temp "mod") -Recurse -File | Where-Object { $_.Name -in "TheyHunger.dll", "ModInfos.json" }
+        if (-not ($files | Where-Object Name -eq "TheyHunger.dll")) { Fail "TheyHunger.zip does not contain TheyHunger.dll." }
         New-Item -ItemType Directory -Force $modDir | Out-Null
         foreach ($f in $files) { Copy-Item $f.FullName (Join-Path $modDir $f.Name) -Force }
-        Say "TAB Multiplayer installed (build $build, $($release.tag_name))." "Green"
+        Say "They Hunger installed (build $build, $($release.tag_name))." "Green"
     }
     finally {
         Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
@@ -156,5 +156,5 @@ Say "  1. Start They Are Billions from Steam as usual."
 Say "  2. In the main menu choose Multiplayer: host a game, or find one (LAN, Steam friends, or an IP address)."
 Say "  3. If Windows asks whether to allow the game through the firewall, allow it (needed for LAN/IP games)."
 Say "The mod keeps itself up to date at every game start. To remove everything:"
-Say "  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/patatties/TABMultiplayer/master/install.ps1))) -Uninstall"
+Say "  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/podbvz11-ui/They-Hunger/main/install.ps1))) -Uninstall"
 Say ""

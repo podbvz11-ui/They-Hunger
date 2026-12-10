@@ -11,7 +11,7 @@
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <LangVersion>latest</LangVersion>
-    <AssemblyName>TABMultiplayer</AssemblyName>
+    <AssemblyName>TheyHunger</AssemblyName>
     <RootNamespace>TABMultiplayer</RootNamespace>
     <Version>0.1.0</Version>
     <Nullable>disable</Nullable>
@@ -73,16 +73,16 @@
            Text="Game reference assemblies not found in '$(TabRefs)'. Run tools\extract-refs.ps1 first (see README.md)." />
   </Target>
 
-  <!-- Packages the mod as it must appear in <game>\Mods\TABMultiplayer. -->
+  <!-- Packages the mod as it must appear in <game>\Mods\TheyHunger. -->
   <Target Name="PackageMod" AfterTargets="Build">
     <PropertyGroup>
-      <ModOut>$(MSBuildThisFileDirectory)..\..\build\Mods\TABMultiplayer</ModOut>
+      <ModOut>$(MSBuildThisFileDirectory)..\..\build\Mods\TheyHunger</ModOut>
     </PropertyGroup>
     <Copy SourceFiles="$(TargetPath);$(OutDir)ModInfos.json" DestinationFolder="$(ModOut)" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="Mod packaged in $(ModOut)" />
     <Copy Condition="'$(DeployToGame)' == 'true'" SourceFiles="$(TargetPath);$(OutDir)ModInfos.json"
-          DestinationFolder="$(GameDir)\Mods\TABMultiplayer" SkipUnchangedFiles="true" />
-    <Message Condition="'$(DeployToGame)' == 'true'" Importance="high" Text="Mod deployed to $(GameDir)\Mods\TABMultiplayer" />
+          DestinationFolder="$(GameDir)\Mods\TheyHunger" SkipUnchangedFiles="true" />
+    <Message Condition="'$(DeployToGame)' == 'true'" Importance="high" Text="Mod deployed to $(GameDir)\Mods\TheyHunger" />
   </Target>
 
 </Project>

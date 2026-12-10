@@ -190,7 +190,7 @@ namespace TABMultiplayer.Net
         private static Game Parse(string answer, IPAddress from)
         {
             string[] p = answer.Split('|');
-            if (p.Length < 9 || p[0] != "TABMP!") return null;
+            if (p.Length < 9 || p[0] != "THGR!") return null;
             int I(string s) => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 0;
             return new Game
             {

@@ -107,7 +107,7 @@ namespace TABMultiplayer.UI
             {
                 try
                 {
-                    var button = new ZXButtonLink("Multiplayer");
+                    var button = new ZXButtonLink("They Hunger");
                     if (__instance._ButtonContinue != null) button.TextRenderer = __instance._ButtonContinue.TextRenderer; // same size as the other entries
                     button.Activated += _ => Show();
                     // The normal main menu is a list per category (Main: New Game, Continue, -, Options, Mods, More, -, Exit);
@@ -137,7 +137,7 @@ namespace TABMultiplayer.UI
             if (_window != null) return;
             try
             {
-                _window = new ZXWindowTab("Multiplayer");
+                _window = new ZXWindowTab("They Hunger");
                 _window.Center = DXScene.Current.RootObject.Center;
                 CreateFindPage(_window.AddPage("Find game").Panel);
                 CreateHostPage(_window.AddPage("Host game").Panel);
@@ -460,7 +460,7 @@ namespace TABMultiplayer.UI
             int i = _games.SelectedIndex;
             if (i < 0 || i >= _found.Count) { _findStatus.Text = "Select a game first."; return; }
             Entry e = _found[i];
-            if (!e.SameBuild) { _findStatus.Text = "That game runs another build of TAB Multiplayer (" + e.Build + ")."; return; }
+            if (!e.SameBuild) { _findStatus.Text = "That game runs another build of They Hunger (" + e.Build + ")."; return; }
             if (!e.Joinable) { _findStatus.Text = "That game is full or has started."; return; }
             if (e.Locked && _joinPasswordField.Value.Length == 0) { _findStatus.Text = "That game has a password: type it in the Password field first."; return; }
             if (e.Steam != null) SteamNet.JoinLobby(e.Steam.Lobby, PlayerName(), _joinPasswordField.Value);
