@@ -527,7 +527,7 @@ namespace TABMultiplayer.UI
                 if (Session.Host(PlayerName(), ParsePort(_hostPortField), _hostOnNetwork, _hostPasswordField.Value))
                 {
                     SteamNet.HostLobby(SteamNet.Ready ? _steamKind : SteamNet.LobbyKind.Off);
-                    Session.SetNewMap(Session.MapSettings); // a game normally starts on a new map; a save is one click away
+                    Session.SetFixedMap(); // a game starts on They Hunger's map; a save is one click away
                 }
             });
             // A saved game straight away: the lobby opens on "Continue a save" with the list of recent games (user, 2026-12-03).
@@ -539,7 +539,7 @@ namespace TABMultiplayer.UI
                 {
                     SteamNet.HostLobby(SteamNet.Ready ? _steamKind : SteamNet.LobbyKind.Off);
                     string save = DefaultSave();
-                    if (save != null) Session.SetSave(save); else Session.SetNewMap(Session.MapSettings);
+                    if (save != null) Session.SetSave(save); else Session.SetFixedMap();
                 }
             });
         }
@@ -628,7 +628,7 @@ namespace TABMultiplayer.UI
 
         private static void PickStart(int i)
         {
-            if (!Session.IsHost || (i == 0) == (Session.Mode == "newmap")) return;
+            if (!Session.IsHost || (i == 0) == (Session.Mode != "save")) return;
             ToggleNewMapOrSave();
         }
 
@@ -654,7 +654,7 @@ namespace TABMultiplayer.UI
         private static void ToggleNewMapOrSave()
         {
             if (!Session.IsHost) return;
-            if (Session.Mode != "newmap") { Session.SetNewMap(Session.MapSettings); return; }
+            if (Session.Mode == "save") { Session.SetFixedMap(); return; }
             string save = DefaultSave();
             if (save == null) { _lobbyStatus.Text = "No multiplayer saves yet."; return; }
             Session.SetSave(save);
@@ -808,14 +808,14 @@ namespace TABMultiplayer.UI
                     if (Session.Host(PlayerName(), Session.DefaultPort, p[0] == "host", _hostPasswordField?.Value ?? ""))
                     {
                         SteamNet.HostLobby(SteamNet.Ready ? _steamKind : SteamNet.LobbyKind.Off);
-                        Session.SetNewMap(Session.MapSettings); // same default as the Create lobby button
+                        Session.SetFixedMap(); // same default as the Create lobby button
                     }
                     break;
                 case "loadgame": // the Load game button, on this PC only
                     if (Session.Host(PlayerName(), Session.DefaultPort, false, _hostPasswordField?.Value ?? ""))
                     {
                         string save = DefaultSave();
-                        if (save != null) Session.SetSave(save); else Session.SetNewMap(Session.MapSettings);
+                        if (save != null) Session.SetSave(save); else Session.SetFixedMap();
                     }
                     break;
                 case "join":
@@ -832,6 +832,7 @@ namespace TABMultiplayer.UI
                 case "leave": Session.Leave("left the lobby"); break;
                 case "save": Session.SetSave(arg); break;
                 case "newmap": Session.SetNewMap(NewMapGame.Settings.Parse(arg)); break; // newmap theme,duration,infected
+                case "map": Session.SetFixedMap(); break; // They Hunger's map
                 case "maptheme": ChangeMap(m => { List<ZXMapThemeType> t = NewMapGame.Themes(); m.Theme = t[(t.IndexOf(m.Theme) + 1) % t.Count]; }); break;
                 case "hostpw": _hostPasswordField?.SetValue(arg); break;
                 case "steam": _steamKind = arg == "off" ? SteamNet.LobbyKind.Off : arg == "public" ? SteamNet.LobbyKind.Public : SteamNet.LobbyKind.FriendsOnly; Refresh(); break;
@@ -876,10 +877,14 @@ namespace TABMultiplayer.UI
             int resources = Math.Max(0, Array.IndexOf(choices, Session.ResourceFactor));
             string Factor(float f) => f.ToString("0.#", CultureInfo.InvariantCulture);
 
-            _optMode.Set(Session.GameModeNames, (int)Session.Kind, host, inLobby,
-                ModeDescriptions[Math.Max(0, Math.Min(ModeDescriptions.Length - 1, (int)Session.Kind))]);
-            _optStart.Set(new[] { "New map", "Continue a save" }, newMap ? 0 : 1, host, inLobby,
-                newMap ? "A new random map, made from the settings on the right." : "Continue a game from the multiplayer save folder (list on the right).");
+            bool fixedMap = Session.Mode == "map";
+            _optMode.Set(Session.GameModeNames, (int)Session.Kind, host && !fixedMap, inLobby,
+                fixedMap ? "They Hunger: every player defends a stronghold of their own against the zombies."
+                    : ModeDescriptions[Math.Max(0, Math.Min(ModeDescriptions.Length - 1, (int)Session.Kind))]);
+            // They Hunger plays one map (user, 2026-12-10); a random map stays for tests (ini AutoSessionSave=newmap, the "newmap" command).
+            _optStart.Set(new[] { FixedMapGame.Title + " map", "Continue a save" }, Session.Mode == "save" ? 1 : 0, host, inLobby,
+                Session.Mode == "save" ? "Continue a game from the multiplayer save folder (list on the right)."
+                    : newMap ? "A new random map (test), made from the settings on the right." : FixedMapGame.Describe() + ".");
             _optResources.Set(choices.Select(f => Settlements.ResourceBoost.Label(f) + (f == 1f ? " (the game's own)" : "")).ToList(), resources, host, inLobby,
                 Session.ResourceFactor == 1f ? "Income, storage and start stock as in the game."
                     : "Income, storage, food, energy, workers and start stock x" + Factor(Session.ResourceFactor) + ".");
@@ -931,7 +936,8 @@ namespace TABMultiplayer.UI
                 _lobbyTitle.Text = !inLobby ? "Not in a lobby: find or host a game first."
                     : Session.IsHost ? "Your lobby (port " + Session.TcpPort + (Session.HasPassword ? ", password" : "") + ", " + (BuildInfo.Release ?? "build " + BuildInfo.Id) + ")"
                     : "Lobby of " + Session.Slots[0].Name + " (you are player " + Session.LocalPlayer + ")";
-                _teamHeader.Visible = Session.SettlementsOn;
+                bool ownStrongholds = Session.Mode == "map"; // every player their own settlement: no choice
+                _teamHeader.Visible = Session.SettlementsOn && !ownStrongholds;
                 int settlements = SettlementChoices();
                 for (int i = 0; i < 4; i++)
                 {
@@ -942,7 +948,7 @@ namespace TABMultiplayer.UI
                     _slotColor[i].Set(Session.ColorNames, s.Color % Session.ColorNames.Length, me, inLobby && s.Taken);
                     // Phase C: the same number = a shared settlement.
                     _slotTeam[i].Set(Enumerable.Range(1, Math.Max(settlements, s.Team)).Select(n => "No. " + n).ToList(), Math.Max(0, s.Team - 1), me,
-                        inLobby && s.Taken && Session.SettlementsOn);
+                        inLobby && s.Taken && Session.SettlementsOn && !ownStrongholds);
                     _slotReady[i].Text = inLobby && s.Taken ? (s.Player == 1 ? "host" : s.Ready ? "ready" : "not ready") : "";
                     _slotReady[i].ColorHue = s.Ready ? Color.LightGreen : Color.Salmon;
                     bool hostAction = inLobby && Session.IsHost && s.Player != 1;
@@ -953,13 +959,14 @@ namespace TABMultiplayer.UI
                 bool hostControls = inLobby && Session.IsHost;
                 // New map: four settings (map, size, days, infected). A save: the host's list in their place, or its name for clients.
                 RefreshOptions(inLobby, newMap);
-                _saveText.Text = inLobby && !newMap && !hostControls ? "Save: " + (string.IsNullOrEmpty(Session.SaveName) ? "(none chosen)" : Session.SaveName) : "";
+                bool isSave = Session.Mode == "save";
+                _saveText.Text = inLobby && Session.Mode == "map" ? "Map: " + FixedMapGame.Title + " (512 x 512)" :inLobby && isSave && !hostControls ? "Save: " + (string.IsNullOrEmpty(Session.SaveName) ? "(none chosen)" : Session.SaveName) : "";
                 _mapDetails.Text = "";
-                _saves.Visible = hostControls && !newMap;
+                _saves.Visible = hostControls && isSave;
                 if (hostControls)
                 {
                     FillSaves();
-                    int sel = newMap ? -1 : _saveNames.IndexOf(Session.SaveName);
+                    int sel = !isSave ? -1 : _saveNames.IndexOf(Session.SaveName);
                     if (sel >= 0 && _saves.SelectedIndex != sel) _saves.SelectedIndex = sel;
                 }
                 List<string> chat = Session.ChatLines;

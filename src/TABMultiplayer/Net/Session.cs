@@ -159,7 +159,7 @@ namespace TABMultiplayer.Net
             "THGR!|1|" + Clean(Slots[0].Name) + "|" + TcpPort + "|" + Slots.Count(s => s.Taken) + "|" + Slots.Count(s => s.Taken || s.Open)
             + "|" + BuildInfo.Id + "|" + Current + "|" + Clean(SaveName) + "|" + (HasPassword ? 1 : 0)
             // Lobby browser (2026-12-04): mode, what is played, rules. Older versions read only the fields before.
-            + "|" + GameModeNames[(int)Kind] + "|" + (Mode == "save" ? SaveName ?? "" : "New map: " + MapSettings.Describe()).Replace("|", "/") + "|" + SteamNet.RulesText();
+            + "|" + GameModeNames[(int)Kind] + "|" + StartDescription().Replace("|", "/") + "|" + SteamNet.RulesText();
 
         private static string Clean(string s) => (s ?? "").Replace("|", "/").Replace(",", " ").Replace(";", " ").Trim();
 
@@ -364,7 +364,11 @@ namespace TABMultiplayer.Net
         public static bool PerformanceMode { get; private set; }
 
         /// <summary>The running session game started on a new map (not a save).</summary>
-        public static bool GameIsNewMap => (_gameStartArg ?? "").StartsWith("NEW:", StringComparison.Ordinal);
+        public static bool GameIsNewMap => IsFreshStart(_gameStartArg);
+
+        /// <summary>A start that builds a fresh game on every PC (a new random map, "NEW:", or the fixed map, "MAP:"), not a save.</summary>
+        public static bool IsFreshStart(string start) =>
+            (start ?? "").StartsWith("NEW:", StringComparison.Ordinal) || (start ?? "").StartsWith(FixedMapGame.Prefix, StringComparison.Ordinal);
 
         public static string OptionsText() => (DebugLogs ? "1" : "0") + "," + ResourceFactor.ToString("0.##", CultureInfo.InvariantCulture) + "," + (PerformanceMode ? "1" : "0") + "," + (ExpertVeterancy ? "1" : "0");
 
@@ -443,6 +447,25 @@ namespace TABMultiplayer.Net
             catch (Exception ex) { Log.Error("Session: could not copy the save into the multiplayer folder", ex); }
         }
 
+        /// <summary>
+        /// Host: start on They Hunger's fixed map (the default, user 2026-12-10: no map settings). Every player gets a
+        /// settlement of their own.
+        /// </summary>
+        public static void SetFixedMap()
+        {
+            if (!IsHost) return;
+            Mode = "map";
+            SaveInfo = null;
+            Kind = GameMode.Coop;
+            foreach (Slot s in Slots) if (s.Player != 1) s.Ready = false; // settings changed: everyone confirms again
+            BroadcastLobby();
+            Notify("Map: " + FixedMapGame.Title + ", " + FixedMapGame.Describe());
+        }
+
+        /// <summary>Text for lobby lists: the save, the fixed map or the new map's settings.</summary>
+        public static string StartDescription() =>
+            Mode == "save" ? SaveName ?? "" : Mode == "map" ? FixedMapGame.Title + " map" : "New map: " + MapSettings.Describe();
+
         /// <summary>Host: start on a new random map with these settings instead of a save game.</summary>
         public static void SetNewMap(NewMapGame.Settings settings)
         {
@@ -475,6 +498,15 @@ namespace TABMultiplayer.Net
             Current = Phase.Starting;
             List<int> players = Slots.Where(s => s.Taken).Select(s => s.Player).ToList();
             string settlements = SettlementSpec(players);
+            if (Mode == "map")
+            {
+                // Nothing to send but a seed and a name: every player has the same map in the same build.
+                string start = FixedMapGame.Prefix + FixedMapGame.ForStart().Serialize();
+                int mapGameId = (Environment.TickCount & 0x7fffffff) | 1;
+                foreach (int player in players.Where(n => n != 1)) Send(player, "S.START|" + mapGameId + "|" + start + "|" + string.Join(",", players) + "|" + settlements + "|" + OptionsText());
+                BeginGame(mapGameId, start, players, settlements);
+                return true;
+            }
             if (Mode == "newmap")
             {
                 // Nothing to send but the settings: every player builds the same map from the same seed.
@@ -763,6 +795,8 @@ namespace TABMultiplayer.Net
         /// </summary>
         private static string SettlementSpec(List<int> players)
         {
+            if (Mode == "map") // They Hunger: every player defends a stronghold of their own
+                return players.Count > 1 ? "coop:" + string.Join(",", Enumerable.Range(1, players.Count)) : "";
             if (!SettlementsOn) return "";
             if (Mode == "save" && SaveInfo != null)
             {
@@ -1421,7 +1455,7 @@ namespace TABMultiplayer.Net
                 // S.GAMEON (client -> host: after this, its game messages belong to the reloaded game) is handled in Received.
                 case "S.START": // S.START|gameId|save|players
                 {
-                    if (!IsHost && !p[2].StartsWith("NEW:", StringComparison.Ordinal) && !IsSafeSaveName(p[2]))
+                    if (!IsHost && !IsFreshStart(p[2]) && !IsSafeSaveName(p[2]))
                     {
                         Log.Error("Session: REFUSED the host's game start: the save name '" + Head(p[2]) + "' is not a plain file name");
                         Leave("the host sent an unsafe save name");
@@ -1520,7 +1554,8 @@ namespace TABMultiplayer.Net
             _gameStart = DateTime.Now;
             _gamePlayers = players;
             NewMapGame.Settings map = save.StartsWith("NEW:") ? NewMapGame.Settings.Parse(save.Substring(4)) : null;
-            SaveName = map != null ? map.Name : save;
+            FixedMapGame.Settings fixedMap = save.StartsWith(FixedMapGame.Prefix, StringComparison.Ordinal) ? FixedMapGame.Settings.Parse(save.Substring(FixedMapGame.Prefix.Length)) : null;
+            SaveName = map != null ? map.Name : fixedMap != null ? fixedMap.Name : save;
             GameZip.Begin(gameId, _gameStart, SaveName);
             if (IsHost && !Replay.Playing && !_replayStarting) LiveLog.Begin(gameId, _gameStart, Slots[0].Name); // Replay.Playing is set after BeginReplay
             LeftGame = false;
@@ -1529,6 +1564,12 @@ namespace TABMultiplayer.Net
             _unpausePending = true;
             SinceStart.Restart();
             if (IsHost) SteamNet.CloseForJoining();
+            if (fixedMap != null)
+            {
+                Notify("Game " + gameId + " starts with players " + string.Join(",", players) + " on the " + FixedMapGame.Title + " map ('" + fixedMap.Name + "')");
+                DXGame.Current.InvokeOnStartFrame(() => FixedMapGame.Start(fixedMap));
+                return;
+            }
             if (map != null)
             {
                 Notify("Game " + gameId + " starts with players " + string.Join(",", players) + " on a new map: " + map.Describe() + " ('" + map.Name + "')");

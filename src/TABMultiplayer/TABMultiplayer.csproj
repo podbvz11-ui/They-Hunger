@@ -64,6 +64,11 @@
     <EmbeddedResource Include="..\TABMultiplayer.Extras\bin\$(Configuration)\TABMultiplayer.Extras.dll" LogicalName="TABMultiplayer.Extras.dll" />
   </ItemGroup>
 
+  <!-- They Hunger's fixed map (made with src\TheyHunger.EditorTools), embedded: the auto-update brings only the DLL (Net\FixedMapGame.cs). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\maps\TheyHunger.TABLevel" LogicalName="TheyHunger.Maps.TheyHunger.TABLevel" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Include="..\..\mod\ModInfos.json" Link="ModInfos.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

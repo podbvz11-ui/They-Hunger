@@ -276,7 +276,7 @@ namespace TABMultiplayer.Net
                 SteamMatchmaking.SetLobbyData(Lobby, "phase", Session.Current.ToString());
                 // For the lobby browser (user, 2026-12-04: strangers find and join each other's games): mode, what is played, rules.
                 SteamMatchmaking.SetLobbyData(Lobby, "mode", Session.GameModeNames[(int)Session.Kind]);
-                SteamMatchmaking.SetLobbyData(Lobby, "start", Session.Mode == "save" ? Session.SaveName ?? "" : "New map: " + Session.MapSettings.Describe());
+                SteamMatchmaking.SetLobbyData(Lobby, "start", Session.StartDescription());
                 SteamMatchmaking.SetLobbyData(Lobby, "rules", RulesText());
             }
             catch (Exception ex)

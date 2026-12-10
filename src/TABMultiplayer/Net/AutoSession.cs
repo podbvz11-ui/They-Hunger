@@ -116,7 +116,8 @@ namespace TABMultiplayer.Net
                     // AutoSessionGames: "a|b|..." gives each game its own save or map (e.g. another theme in game 2).
                     string[] saves = _save.Split('|');
                     string save = saves[_gamesStarted % saves.Length].Trim();
-                    if (_opened && save.StartsWith("newmap")) Session.SetNewMap(NewMapGame.Settings.Parse(save.Length > 7 ? save.Substring(7) : ""));
+                    if (_opened && save == "map") Session.SetFixedMap(); // They Hunger's map
+                    else if (_opened && save.StartsWith("newmap")) Session.SetNewMap(NewMapGame.Settings.Parse(save.Length > 7 ? save.Substring(7) : ""));
                     else if (_opened) Session.SetSave(save);
                     if (_opened) { try { if (Config.Load(ModEntry.DataPath).AutoSessionVeterancy) Session.SetExpertVeterancy(true); } catch { } }
                     // AutoSessionInstanceGames: tell the clients which of the host's games this lobby is.

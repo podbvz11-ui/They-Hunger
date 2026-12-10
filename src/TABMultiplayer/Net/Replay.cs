@@ -46,7 +46,7 @@ namespace TABMultiplayer.Net
                 string dir = Path.Combine(RootFolder, DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + label
                                                        + (Instance.Id > 1 ? "-i" + Instance.Id : "")); // test windows share the folder
                 Directory.CreateDirectory(dir);
-                if (!start.StartsWith("NEW:", StringComparison.Ordinal))
+                if (!Session.IsFreshStart(start))
                     foreach (string ext in new[] { ".zxsav", ".zxcheck", Settlements.Settlements.SidecarExtension })
                     {
                         string from = Path.Combine(saveFolder, saveName + ext);
@@ -225,7 +225,7 @@ namespace TABMultiplayer.Net
             if (OldFrameOrder) Log.Info("Replay: recorded with the old frame order (format " + (format ?? "none") + "): orders run before the start-frame queue in this playback");
             if (header.TryGetValue("build", out string build) && build != BuildInfo.Id)
                 Log.Info("Replay: recorded with mod build " + build + ", this is " + BuildInfo.Id + "; it may play differently");
-            if (!start.StartsWith("NEW:", StringComparison.Ordinal))
+            if (!Session.IsFreshStart(start))
             {
                 // A save: load it like a client loads the host's save (the session save folder).
                 string folder = Session.SessionSaveFolder();
