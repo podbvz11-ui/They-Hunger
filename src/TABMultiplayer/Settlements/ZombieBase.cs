@@ -64,19 +64,22 @@ namespace TABMultiplayer.Settlements
         /// Initial values (Claude, 2026-12-11, from the design's "2 + 0.5 x days a minute per player, stronger with the days,
         /// a big group every 5 days"); balance comes with play tests. The steady stream starts on day 3, when the players
         /// have walked to their strongholds.
+        /// Economy (2026-12-11): building levels have no end and a level costs the building's price times the level, so a
+        /// settlement's income grows about in step with the days. The waves therefore keep growing for about 100 days
+        /// (MaxGrowth) instead of stopping at day 40-60; the weak stream levels off early, the stronger kinds take over.
         /// </summary>
         private static readonly Wave[] Waves =
         {
             // The steady stream, a few zombies every 6 hours, its kinds stronger with the days.
-            new Wave("Zombie base: weak", 3 * Day, 6, 0.03f, 1f, false, "ZombieWeakA( 1 )"),
-            new Wave("Zombie base: medium", 10 * Day, 6, 0.03f, 2f, false, "ZombieWorkerA( 1 )", "ZombieMediumA( 0-1 )"),
-            new Wave("Zombie base: strong", 20 * Day, 12, 0.05f, 3f, false, "ZombieDressedA( 1 )", "ZombieStrongA( 0-1 )", "ZombieHarpy( 0-1 )"),
-            new Wave("Zombie base: venom", 30 * Day, Day, 0.05f, 3f, false, "ZombieVenom( 1 )"),
-            new Wave("Zombie base: giant", 40 * Day, 10 * Day, 0.5f, 3f, false, "ZombieGiant( 1 )"),
+            new Wave("Zombie base: weak", 3 * Day, 6, 0.03f, 2f, false, "ZombieWeakA( 1 )"),
+            new Wave("Zombie base: medium", 10 * Day, 6, 0.03f, 6f, false, "ZombieWorkerA( 1 )", "ZombieMediumA( 0-1 )"),
+            new Wave("Zombie base: strong", 20 * Day, 12, 0.04f, 8f, false, "ZombieDressedA( 1 )", "ZombieStrongA( 0-1 )", "ZombieHarpy( 0-1 )"),
+            new Wave("Zombie base: venom", 30 * Day, Day, 0.05f, 6f, false, "ZombieVenom( 1 )"),
+            new Wave("Zombie base: giant", 40 * Day, 10 * Day, 0.5f, 6f, false, "ZombieGiant( 1 )"),
             // The hordes, every 5 days, announced.
-            new Wave("Zombie base: horde", 5 * Day, 5 * Day, 0.5f, 10f, true,
+            new Wave("Zombie base: horde", 5 * Day, 5 * Day, 0.5f, 20f, true,
                      "ZombieWeakA( 3 )", "ZombieWeakB( 3 )", "ZombieWorkerA( 2 )", "ZombieWorkerB( 2 )", "ZombieMediumA( 0-2 )"),
-            new Wave("Zombie base: big horde", 25 * Day, 10 * Day, 0.5f, 6f, true,
+            new Wave("Zombie base: big horde", 25 * Day, 10 * Day, 0.5f, 12f, true,
                      "ZombieDressedA( 6 )", "ZombieMediumB( 6 )", "ZombieStrongA( 2 )", "ZombieHarpy( 2 )", "ZombieVenom( 1 )"),
         };
 
