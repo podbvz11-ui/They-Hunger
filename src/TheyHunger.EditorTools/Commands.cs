@@ -26,6 +26,7 @@ namespace TheyHunger.EditorTools
     ///   make NAME CELLS K     build a test project in code (pattern K = 1..4 water bars), save, don't open
     ///   merge OUT A B C D     merge four 256 projects into one 512 project: A top-left, B top-right, C bottom-left, D bottom-right
     ///   build NAME SEED       draw the They Hunger map (MapBuilder) and save it as a project
+    ///   layout NAME PIC [B]   build the map from a layout picture (MapLayout), B = outer border in pixels (default 6)
     ///   inspect NAME          report a project file without opening it
     ///   tab N                 select the editor's main tab (1 = Map)
     ///   wait MS / shot FILE.png / exit
@@ -98,6 +99,9 @@ namespace TheyHunger.EditorTools
                     break;
                 case "build":
                     MapBuilder.Build(a[1], int.Parse(a[2]));
+                    break;
+                case "layout":
+                    MapLayout.Build(a[1], a[2], a.Length > 3 ? int.Parse(a[3]) : 6);
                     break;
                 case "merge":
                     MapMerge.Merge(a[1], a.Skip(2).Take(4).ToArray());

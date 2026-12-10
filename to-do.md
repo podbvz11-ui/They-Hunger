@@ -13,7 +13,7 @@
 ## 1단계: 벽짓살 최소 기능 (설계: [docs/they-hunger-design.md](docs/they-hunger-design.md))
 
 - [x] 에디터에서 512 맵 만들기: 에디터 전용 모드 `src/TheyHunger.EditorTools` (`Mods\TheyHungerEditor`), 파일 > 새로 만들기가 512 맵 생성
-- [x] 512 고정 맵 초안: 코드로 생성 (`build TheyHunger 1`, `MapBuilder.cs`). 명당 12개(중간 고리 8 + 귀퉁이 4), 바위 벽 + 가운데를 향한 입구 1개, 명당마다 나무/돌/철/금/연못/풀밭
+- [x] 512 고정 맵: 사용자가 준 배치 그림(데이헝거식 구획)을 그대로 옮김 (`layout TheyHunger layout-ref.png`, `MapLayout.cs`). 회색 벽 → 바위산, 통로 → 맨땅, 방 → 풀밭. 명당 30개, 방마다 문 1개 이상, 나무/돌/철(+큰 방은 금/연못). 그림 원본은 저장소에 넣지 않음 (게임 폴더 `Mods\TheyHungerEditor\layout-ref.png`)
 - [ ] 사용자 확인 후 맵 다듬기 (에디터에서 직접 고쳐도 됨). 가운데 본부는 좀비 기지 자리 표시용 임시 본부
 - [ ] `CustomMapGame`: 방 시작 시 고정 맵(.TABLevel)을 자동으로 불러오기 (`level.Random` 시드 고정, 세션 모드 `MAP:`)
 - [ ] 512 커스텀 레벨을 실제 게임에서 불러와 두 창 동기화 테스트

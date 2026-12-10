@@ -156,7 +156,7 @@ namespace TheyHunger.EditorTools
             return ((b % 36) + 36) % 36;
         }
 
-        private static void Disc(DXLevel level, ZXMapLayerTerrainType[,] terrain, ZXMapLayerObjectType[,] objects, PointF c, float rad,
+        internal static void Disc(DXLevel level, ZXMapLayerTerrainType[,] terrain, ZXMapLayerObjectType[,] objects, PointF c, float rad,
                                  ZXMapLayerTerrainType t, ZXMapLayerObjectType o)
         {
             int n = level.NCells;
