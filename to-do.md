@@ -13,7 +13,7 @@
 ## 1단계: 벽짓살 최소 기능 (설계: [docs/they-hunger-design.md](docs/they-hunger-design.md))
 
 - [x] 에디터에서 512 맵 만들기: 에디터 전용 모드 `src/TheyHunger.EditorTools` (`Mods\TheyHungerEditor`), 파일 > 새로 만들기가 512 맵 생성
-- [x] 512 고정 맵: 사용자가 준 배치 그림(데이헝거식 구획)을 그대로 옮김 (`layout TheyHunger layout-ref.png`, `MapLayout.cs`). 회색 벽 → 바위산, 통로 → 맨땅, 방 → 풀밭. 명당 25개(사방이 막힌 공간이 550px 미만인 작은 방 5개 정리: 벽을 맞댄 1개는 옆 방과 합침, 혼자 떨어진 4개는 바위로 메움), 방마다 문 1개 이상, 모든 방에 같은 양의 나무/돌/철/금/연못 (방당 나무 약 50칸, 돌 18, 철 18, 금 10). 그림 원본은 저장소에 넣지 않음 (게임 폴더 `Mods\TheyHungerEditor\layout-ref.png`)
+- [x] 512 고정 맵: 사용자가 준 배치 그림(데이헝거식 구획)을 그대로 옮김 (`layout TheyHunger layout-ref.png`, `MapLayout.cs`). 회색 벽 → 바위산, 통로 → 맨땅, 방 → 풀밭. 명당 25개(작은 방 정리: 벽을 맞댄 1개는 옆 방과 합침, 혼자 떨어진 4개 중 2개는 서로 합쳐 새 명당, 2개는 통로 건너 옆 명당에 합침. 사용자 요청으로 3번째 줄 왼쪽 두 방을 합치고 아래 문을 막음: `layout-ref.edits.txt`), 방마다 문 1개 이상, 모든 방에 같은 양의 나무/돌/철/금/연못 (방당 나무 약 50칸, 돌 18, 철 18, 금 10). 그림 원본과 손 편집 파일은 저장소에 넣지 않음 (게임 폴더 `Mods\TheyHungerEditor\`, 백업 `C:\Mods\TheyHunger-map\`)
 - [ ] 사용자 확인 후 맵 다듬기 (에디터에서 직접 고쳐도 됨). 가운데 본부는 좀비 기지 자리 표시용 임시 본부
 - [ ] `CustomMapGame`: 방 시작 시 고정 맵(.TABLevel)을 자동으로 불러오기 (`level.Random` 시드 고정, 세션 모드 `MAP:`)
 - [ ] 512 커스텀 레벨을 실제 게임에서 불러와 두 창 동기화 테스트
