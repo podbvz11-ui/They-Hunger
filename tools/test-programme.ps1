@@ -26,7 +26,7 @@ param(
     [switch]$List,
     [string]$GameDir = $(if ($env:TAB_GAMEDIR) { $env:TAB_GAMEDIR } else { "F:\SteamLibrary\steamapps\common\They Are Billions" }),
     [switch]$RegenerateCanary,
-    [string]$CanarySourceSave = "alphabeta12",
+    [string]$CanarySourceSave = "asd", # a single-player save pinned in Mods\TheyHunger\pinned-saves (copied there by hand, never committed)
     [string]$CampaignCanaryFrom = "",
     [string]$CheckLogs = ""
 )
@@ -60,13 +60,13 @@ $steps = @(
     [pscustomobject]@{ Name = "replay-verify"; Core = $true; Parallel = 1; Save = "newmap"; Timeout = 420
         What = "one window plays the co-op game's host replay back (FastForwardSpeed=10, VerifyDeterminism): REPLAY VERIFIED, 0 desyncs"
         Extra = ""; Actions = "" }
-    [pscustomobject]@{ Name = "features"; Core = $true; Parallel = 2; Save = "alphabeta12"; Timeout = 600
-        What = "alphabeta12 session: QueueTest + UiTest, ChatTest, PingTest both ways, pause vote, EscTest, host SaveTest; then the client leaves with Exit (no save) (ExitTest) and the host plays on"
+    [pscustomobject]@{ Name = "features"; Core = $true; Parallel = 2; Save = "newmap"; Timeout = 600
+        What = "co-op new map session: QueueTest + UiTest, ChatTest, PingTest both ways, pause vote, EscTest, host SaveTest; then the client leaves with Exit (no save) (ExitTest) and the host plays on"
         # Tight schedule (2026-12-06; the old one took 7.4 min): each test needs 1-3 s (EscTest 10 s, ExitTest ~10 s until
         # the host sees player 2 leave). After its ExitTest window 2 sits on the main menu until TestMaxRunSeconds (counted
         # from the mod's load, ~40 s before "all running"), so that limit ends the step: the host must finish RecordTicks
         # (~28 ticks/s, player 2 leaves near tick 2300) well before it. Only window 1's AutoRun result is checked.
-        Extra = "$net;AutoSessionSave=alphabeta12;RecordTicks=2800;TestMaxRunSeconds=190"
+        Extra = "$net;$coopNew;RecordTicks=2800;TestMaxRunSeconds=190"
         Actions = "12:1:QueueTest,16:2:QueueTest,20:1:UiTest,24:2:UiTest,28:1:ChatTest,32:2:ChatTest,37:1:PingTest,39:2:PingTest,42:2:PauseKey,45:1:PauseKey,50:2:PauseKey,54:1:EscTest,67:1:SaveTest,75:2:ExitTest" }
 
     # ---- -Full only ----

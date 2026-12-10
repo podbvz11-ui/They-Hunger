@@ -43,7 +43,7 @@ try {
     $commit = git rev-parse --short HEAD
     $text = "build $id`n`nCommit $commit." + $(if ($Notes) { "`n`n$Notes" } else { "" }) +
         "`n`nInstall: unzip into <game>\Mods (see docs/install.md). Installed mods update themselves at game start."
-    gh release create $tag $zip --repo $Repo --target $branch --title "TAB Multiplayer build $id" --notes $text
+    gh release create $tag $zip --repo $Repo --target $branch --title "They Hunger build $id" --notes $text
     if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
     # Your own game runs this build: name the release next to it (BuildInfo.Release, shown in the multiplayer screen).
     $gameMod = Join-Path $(if ($env:TAB_GAMEDIR) { $env:TAB_GAMEDIR } else { "F:\SteamLibrary\steamapps\common\They Are Billions" }) "Mods\TheyHunger"
