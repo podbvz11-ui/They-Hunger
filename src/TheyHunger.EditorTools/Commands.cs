@@ -28,6 +28,8 @@ namespace TheyHunger.EditorTools
     ///   build NAME SEED       draw the They Hunger map (MapBuilder) and save it as a project
     ///   layout NAME PIC [B] [M] build the map from a layout picture (MapLayout), B = outer border in pixels (default 6),
     ///                         M = smallest room in pixels; smaller ones are merged or filled (default 550, 0 = off)
+    ///   cells NAME [R] [C] [S] build the map in cell space (MapLayout.Cells): strongholds of every shape, walled on the
+    ///                         cell grid, R = typical room side in cells (default 42), C = corridor width (default 8), S = seed
     ///   inspect NAME          report a project file without opening it
     ///   tab N                 select the editor's main tab (1 = Map)
     ///   wait MS / shot FILE.png / exit
@@ -100,6 +102,10 @@ namespace TheyHunger.EditorTools
                     break;
                 case "build":
                     MapBuilder.Build(a[1], int.Parse(a[2]));
+                    break;
+                case "cells":
+                    MapLayout.BuildCells(a[1], a.Length > 2 ? int.Parse(a[2]) : 42, a.Length > 3 ? int.Parse(a[3]) : 8,
+                        a.Length > 4 ? int.Parse(a[4]) : 1);
                     break;
                 case "layout":
                     MapLayout.Build(a[1], a[2], a.Length > 3 ? int.Parse(a[3]) : 6, a.Length > 4 ? int.Parse(a[4]) : 550);

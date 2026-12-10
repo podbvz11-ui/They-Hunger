@@ -18,7 +18,7 @@ namespace TheyHunger.EditorTools
     /// is lined up with the buildable limit, so every room can be built on; everything outside is mountain.
     /// Command: layout NAME PICTURE.png [BORDER_PX]. Writes PICTURE.debug.png showing how each pixel was read.
     /// </summary>
-    internal static class MapLayout
+    internal static partial class MapLayout
     {
         private const char Wall = '#', Corridor = '.', Room = 'r';
 
