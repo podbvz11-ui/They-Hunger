@@ -103,6 +103,7 @@ namespace TABMultiplayer
                 Determinism.AutoRunner.Init(config);
                 Net.AutoSession.Configure(config);
                 Net.RepaintPump.Start();
+                Determinism.LoadDrawPause.Enabled = !config.DrawDuringLoad;
                 UI.MapPing.Init();
                 Determinism.SettingsVariation.Configure(config);
                 Determinism.BackgroundTest.Configure(config); // test windows: windowed, never activated, silent (before the game window exists)

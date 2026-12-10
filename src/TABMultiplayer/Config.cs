@@ -211,6 +211,9 @@ namespace TABMultiplayer
         /// <summary>Wave paths: searches towards a blocked target (a Command Center) share one distance field per tick (FlowFields).</summary>
         public bool FlowFields { get; private set; } = true;
 
+        /// <summary>Frames are drawn while the level loads (off: Determinism.LoadDrawPause, the loading hang fix).</summary>
+        public bool DrawDuringLoad { get; private set; }
+
         /// <summary>The logic tick runs while the frame is drawn (DeterministicClock.OverlapDrawing).</summary>
         public bool OverlapDrawing { get; private set; } = true;
         /// <summary>Frames draw on while a slow tick still runs (DeterministicClock.DecoupledDrawing).</summary>
@@ -716,6 +719,7 @@ RestoreSaveOnStart =
                 config.ParallelZombies = GetBool(values, "ParallelZombies", true);
                 config.FlowFields = GetBool(values, "FlowFields", true);
                 config.OverlapDrawing = GetBool(values, "OverlapDrawing", true);
+                config.DrawDuringLoad = GetBool(values, "DrawDuringLoad", false);
                 // Test only (user, 2026-12-02: removed from the options, it bought frames at the cost of ticks). The old key
                 // "DecoupledDrawing" is ignored on purpose, so a player who had it on is back to drawing tied to the tick.
                 config.DecoupledDrawing = GetBool(values, "TestDecoupledDrawing", false);

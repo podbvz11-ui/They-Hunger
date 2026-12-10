@@ -300,16 +300,22 @@ function Send-Nudge {
 
 # On a stall: dump every managed thread's stack of that instance (tools\StackDump), to find hangs and deadlocks.
 $stackDumpExe = Join-Path $PSScriptRoot "StackDump\bin\Release\net8.0\StackDump.exe"
-function Save-StackDump([string]$heartbeatName) {
+# Several dumps a few seconds apart (with the process's CPU time in between) tell a slow step from a hang: a hung
+# thread shows the same frames every time, and a deadlock uses no CPU.
+function Save-StackDump([string]$heartbeatName, [int]$count = 1) {
     if (-not (Test-Path $stackDumpExe)) { Write-Note "no stack dump: build tools\StackDump first (dotnet build -c Release)"; return }
     $pidFile = Join-Path $mod ($heartbeatName -replace '^heartbeat', 'instance' -replace '\.txt$', '.pid')
     if (-not (Test-Path $pidFile)) { return }
     $procId = [int](Get-Content $pidFile -Raw).Trim()
-    if (-not (Get-Process -Id $procId -ErrorAction SilentlyContinue)) { return } # closed meanwhile (finished): nothing to dump
     New-Item -ItemType Directory -Force $runsDir | Out-Null
-    $out = Join-Path $runsDir ("stackdump-{0}-{1:HHmmss}.txt" -f ($heartbeatName -replace '\.txt$', ''), (Get-Date))
-    try { & $stackDumpExe $procId 60 *> $out } catch { Write-Note "stack dump of pid $procId failed: $_"; return }
-    Write-Note "stack dump of pid $procId -> $out"
+    for ($n = 1; $n -le $count; $n++) {
+        $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
+        if (-not $proc) { return } # closed meanwhile (finished): nothing to dump
+        if ($n -gt 1) { $cpu0 = $proc.TotalProcessorTime; Start-Sleep -Seconds 6; $proc.Refresh(); Write-Note ("pid {0} used {1:N1} s of CPU in the last 6 s" -f $procId, ($proc.TotalProcessorTime - $cpu0).TotalSeconds) }
+        $out = Join-Path $runsDir ("stackdump-{0}-{1:HHmmss}.txt" -f ($heartbeatName -replace '\.txt$', ''), (Get-Date))
+        try { & $stackDumpExe $procId 60 --native *> $out } catch { Write-Note "stack dump of pid $procId failed: $_"; return }
+        Write-Note "stack dump $n/$count of pid $procId -> $out"
+    }
 }
 
 function Wait-ForCount([int]$count, [int]$seconds) {
@@ -456,7 +462,7 @@ for ($i = 1; $i -le $Runs; $i++) {
             $key = $hb.Name
             if (-not $watch.ContainsKey($key)) { $watch[$key] = @{ Tick = $tick; Since = $now; Stalled = $false; State = $state; StateSince = $now; Failed = $false } }
             $w = $watch[$key]
-            if ($state -ne $w.State) { $w.State = $state; $w.StateSince = $now }
+            if ($state -ne $w.State) { $w.State = $state; $w.StateSince = $now; $w.StateDumped = $false }
             if ($state -eq "Error") {
                 if (-not $w.Failed) {
                     $w.Failed = $true
@@ -465,12 +471,16 @@ for ($i = 1; $i -le $Runs; $i++) {
                 continue
             }
             # Menu and loading take seconds; staying there much longer means the run is not going anywhere.
-            $stateLimit = @{ WaitForMenu = 60; Loading = 30 }[$state]
-            if ($stateLimit -and ($now - $w.StateSince).TotalSeconds -ge $stateLimit -and -not $w.Stalled) {
+            $stateLimit = @{ WaitForMenu = 60; Loading = 60 }[$state] # a host loads the 512 map in up to ~35 s
+            # Its own flag: a frame stall noticed earlier (Stalled) must not keep the dump of a load that never ends away.
+            if ($stateLimit -and ($now - $w.StateSince).TotalSeconds -ge $stateLimit -and -not $w.StateDumped) {
+                $w.StateDumped = $true
                 $w.Stalled = $true
                 Write-Note ("STALL {0}: still in state {1} after {2:N0} s" -f $key, $state, ($now - $w.StateSince).TotalSeconds)
-                Save-StackDump $key
+                Save-StackDump $key 3
             }
+            # No frames while a level loads (LoadDrawPause), so the heartbeat stands still: only the state limit above applies.
+            if ($state -eq "Loading") { continue }
             $fresh = ($now - $hb.LastWriteTime).TotalSeconds -lt 2
             $progressing = $fresh -and ($state -ne "Running" -or $tick -ne $w.Tick)
             if ($progressing -and $stateLimit -and $w.Stalled) { continue } # keep the stall until the state changes
@@ -489,7 +499,7 @@ for ($i = 1; $i -le $Runs; $i++) {
             # A game stuck while running (a hang or deadlock in the logic): every thread's stack, once per stall.
             if ($stuck -ge 45 -and $w.Stalled -and -not $w.Dumped) {
                 $w.Dumped = $true
-                Save-StackDump $key
+                Save-StackDump $key 3
             }
         }
         if ($script:actionList.Count -gt 0) {

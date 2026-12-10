@@ -21,14 +21,25 @@ using var _ = target;
 foreach (ClrInfo clr in target.ClrVersions)
 {
     using ClrRuntime runtime = clr.CreateRuntime();
-    Console.WriteLine($"CLR {clr.Version}, {runtime.Threads.Length} threads");
+    Console.WriteLine($"CLR {clr.Version}, {runtime.Threads.Length} threads, heap walkable (no GC running) {runtime.Heap.CanWalkHeap}");
+    // Monitors (lock statements): who holds which, and how many wait.
+    try
+    {
+        foreach (SyncBlock sb in runtime.Heap.EnumerateSyncBlocks())
+        {
+            if (!sb.IsMonitorHeld && sb.WaitingThreadCount == 0) continue;
+            ClrThread owner = runtime.Threads.FirstOrDefault(x => x.Address == sb.HoldingThreadAddress);
+            Console.WriteLine($"lock {runtime.Heap.GetObjectType(sb.Object)?.Name} 0x{sb.Object:x}: held by managed thread {owner?.ManagedThreadId.ToString() ?? "-"} (recursion {sb.RecursionCount}), {sb.WaitingThreadCount} waiting");
+        }
+    }
+    catch (Exception ex) { Console.WriteLine("sync blocks: " + ex.Message); }
     foreach (ClrThread t in runtime.Threads)
     {
         if (!t.IsAlive) continue;
         var frames = t.EnumerateStackTrace().Take(maxFrames).ToList();
-        if (frames.Count == 0) continue;
+        if (frames.Count == 0 && t.State == 0) continue;
         Console.WriteLine();
-        Console.WriteLine($"=== Thread managed={t.ManagedThreadId} os={t.OSThreadId} gc={t.GCMode} {(t.IsFinalizer ? "finalizer" : "")}");
+        Console.WriteLine($"=== Thread managed={t.ManagedThreadId} os={t.OSThreadId} gc={t.GCMode} {(t.IsFinalizer ? "finalizer" : "")} state={t.State} locks={t.LockCount}");
         foreach (var lockObj in t.EnumerateStackRoots().Take(0)) { }
         foreach (ClrStackFrame f in frames)
         {
