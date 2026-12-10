@@ -130,6 +130,7 @@ namespace TABMultiplayer.Net
                     ZXLevelState.set_Current(new ZXLevelState());
                     ZXLevelState.get_Current().WriteCurrentGameState();
                     game.CurrentGameSystem = DXSystem.Load<ZXSystem_GameLevel>(false);
+                    NarrowEntrances(level, extension.MapDrawer);
                     PlaceStarts(level, extension.MapDrawer, Math.Max(1, Settlements.Settlements.Count));
                 }
                 finally
@@ -142,6 +143,157 @@ namespace TABMultiplayer.Net
                 try { game.CurrentGameSystem.ShowScene(); }
                 catch (Exception ex) { Log.Error("FixedMapGame: ShowScene failed", ex); throw; }
             }, LoadingMessages(game), showLoadingScreen: true);
+        }
+
+        // ---------------- stronghold entrances ----------------
+
+        /// <summary>The widest a stronghold's entrance may be, in cells (user, 2026-12-10).</summary>
+        public const int MaxEntranceCells = 5;
+
+        /// <summary>Walkable ground outside the strongholds: corridor earth, no object (wall, tree, ...), on the map.</summary>
+        private static bool OpenGround(DXLevel level, ZXMapDrawer drawer, int x, int y) =>
+            x >= 0 && y >= 0 && x < level.NCells && y < level.NCells && level.IsCellInPlayableArea(x, y)
+            && drawer.LayerTerrain[x, y] != ZXMapLayerTerrainType.Grass && drawer.LayerTerrain[x, y] != ZXMapLayerTerrainType.Water
+            && drawer.LayerObjects[x, y] == ZXMapLayerObjectType.None;
+
+        /// <summary>
+        /// The corridors: open ground 4-connected to the middle of the map (the zombie base). The single earth cells
+        /// shut in between a room's grass and its rock wall (where a slanting wall meets the room in steps) are not part
+        /// of it: nothing comes in through them.
+        /// </summary>
+        internal static bool[,] Corridors(DXLevel level, ZXMapDrawer drawer)
+        {
+            int n = level.NCells;
+            var outside = new bool[n, n];
+            Point? seed = null;
+            for (int r = 0; r < n / 2 && seed == null; r++)
+                for (int x = n / 2 - r; x <= n / 2 + r && seed == null; x++)
+                    for (int y = n / 2 - r; y <= n / 2 + r && seed == null; y++)
+                        if (OpenGround(level, drawer, x, y)) seed = new Point(x, y);
+            if (seed == null) return outside;
+            var queue = new Queue<Point>();
+            outside[seed.Value.X, seed.Value.Y] = true;
+            queue.Enqueue(seed.Value);
+            while (queue.Count > 0)
+            {
+                Point p = queue.Dequeue();
+                foreach (var q in new[] { new Point(p.X + 1, p.Y), new Point(p.X - 1, p.Y), new Point(p.X, p.Y + 1), new Point(p.X, p.Y - 1) })
+                {
+                    if (q.X < 0 || q.Y < 0 || q.X >= n || q.Y >= n || outside[q.X, q.Y] || !OpenGround(level, drawer, q.X, q.Y)) continue;
+                    outside[q.X, q.Y] = true;
+                    queue.Enqueue(q);
+                }
+            }
+            return outside;
+        }
+
+        /// <summary>A stronghold's entrance cells: its free cells next to a corridor (in the room's cell order).</summary>
+        internal static List<Point> EntranceCells(ZXMapDrawer drawer, bool[,] corridors, List<Point> room)
+        {
+            int n = corridors.GetLength(0);
+            bool C(int x, int y) => x >= 0 && y >= 0 && x < n && y < n && corridors[x, y];
+            return room.Where(p => drawer.LayerObjects[p.X, p.Y] == ZXMapLayerObjectType.None
+                                   && (C(p.X + 1, p.Y) || C(p.X - 1, p.Y) || C(p.X, p.Y + 1) || C(p.X, p.Y - 1))).ToList();
+        }
+
+        /// <summary>Entrances: 8-connected groups of entrance cells, in a fixed order.</summary>
+        internal static List<List<Point>> Entrances(List<Point> cells)
+        {
+            var left = new HashSet<Point>(cells);
+            var groups = new List<List<Point>>();
+            foreach (Point start in cells)
+            {
+                if (!left.Remove(start)) continue;
+                var group = new List<Point>();
+                var queue = new Queue<Point>();
+                queue.Enqueue(start);
+                while (queue.Count > 0)
+                {
+                    Point p = queue.Dequeue();
+                    group.Add(p);
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dy = -1; dy <= 1; dy++)
+                        {
+                            var q = new Point(p.X + dx, p.Y + dy);
+                            if (left.Remove(q)) queue.Enqueue(q);
+                        }
+                }
+                groups.Add(group);
+            }
+            return groups;
+        }
+
+        /// <summary>
+        /// Every stronghold entrance wider than MaxEntranceCells gets rock at both ends, so the middle 5 cells stay open
+        /// (user, 2026-12-10: "at most 5 cells"). The map's walls are a 45-degree grid on screen, so the width is counted
+        /// in cells along the opening. Level-load scope, fixed order: the same on every PC.
+        /// </summary>
+        private static void NarrowEntrances(DXLevel level, ZXMapDrawer drawer)
+        {
+            int narrowed = 0, closedCells = 0, entrances = 0;
+            var before = new List<int>();
+            var entranceCells = new HashSet<Point>();
+            var rockCells = new HashSet<Point>();
+            bool[,] corridors = Corridors(level, drawer);
+            foreach (List<Point> room in Strongholds(level, drawer).Where(r => r.Count >= Settlements.Founding.MinStrongholdCells))
+            {
+                foreach (List<Point> e in Entrances(EntranceCells(drawer, corridors, room)))
+                {
+                    entrances++;
+                    before.Add(e.Count);
+                    entranceCells.UnionWith(e);
+                    if (e.Count <= MaxEntranceCells) continue;
+                    // Along the opening: screen-horizontal openings run along x-y, screen-vertical ones along x+y.
+                    int spanDiff = e.Max(p => p.X - p.Y) - e.Min(p => p.X - p.Y), spanSum = e.Max(p => p.X + p.Y) - e.Min(p => p.X + p.Y);
+                    List<Point> along = (spanDiff >= spanSum ? e.OrderBy(p => p.X - p.Y) : e.OrderBy(p => p.X + p.Y)).ThenBy(p => p.X).ThenBy(p => p.Y).ToList();
+                    int keepFrom = (along.Count - MaxEntranceCells) / 2;
+                    for (int i = 0; i < along.Count; i++)
+                    {
+                        if (i >= keepFrom && i < keepFrom + MaxEntranceCells) continue;
+                        Point p = along[i];
+                        drawer.LayerTerrain[p.X, p.Y] = ZXMapLayerTerrainType.Earth;
+                        drawer.LayerObjects[p.X, p.Y] = ZXMapLayerObjectType.Mountain;
+                        rockCells.Add(p);
+                        closedCells++;
+                    }
+                    narrowed++;
+                }
+            }
+            Log.Info("FixedMapGame: " + entrances + " stronghold entrances (cells " + string.Join(",", before) + "); " + narrowed + " narrowed to "
+                     + MaxEntranceCells + " cells with " + closedCells + " cells of rock");
+            bool picture = false; try { picture = Config.Load(ModEntry.DataPath).TestMapImage; } catch { }
+            if (picture) WriteMapImage(level, drawer, entranceCells, rockCells);
+        }
+
+        /// <summary>Test: the map's cells as a picture (2 px per cell): grass, earth, rock, water, other objects, entrances, added rock.</summary>
+        private static void WriteMapImage(DXLevel level, ZXMapDrawer drawer, HashSet<Point> entrances, HashSet<Point> rock)
+        {
+            try
+            {
+                int n = level.NCells;
+                using (var bmp = new Bitmap(n * 2, n * 2))
+                {
+                    for (int x = 0; x < n; x++)
+                        for (int y = 0; y < n; y++)
+                        {
+                            var p = new Point(x, y);
+                            ZXMapLayerObjectType o = drawer.LayerObjects[x, y];
+                            ZXMapLayerTerrainType t = drawer.LayerTerrain[x, y];
+                            Color c = rock.Contains(p) ? Color.Yellow
+                                : entrances.Contains(p) ? Color.Red
+                                : o == ZXMapLayerObjectType.Mountain ? Color.FromArgb(90, 90, 90)
+                                : o != ZXMapLayerObjectType.None ? Color.FromArgb(20, 90, 20)
+                                : t == ZXMapLayerTerrainType.Water ? Color.RoyalBlue
+                                : t == ZXMapLayerTerrainType.Grass ? Color.FromArgb(120, 200, 90)
+                                : Color.FromArgb(150, 110, 70);
+                            for (int i = 0; i < 4; i++) bmp.SetPixel(x * 2 + i % 2, y * 2 + i / 2, c);
+                        }
+                    string path = Path.Combine(ModEntry.DataPath, "Maps", "entrances.png");
+                    bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+                    Log.Info("FixedMapGame: map picture written to " + path);
+                }
+            }
+            catch (Exception ex) { Log.Error("FixedMapGame: map picture failed", ex); }
         }
 
         // ---------------- starts: one start unit per settlement near the middle ----------------

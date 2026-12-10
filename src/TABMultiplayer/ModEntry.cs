@@ -122,6 +122,7 @@ namespace TABMultiplayer
                         Log.Error("Patch class " + type.FullName + " failed", ex);
                     }
                 }
+                Settlements.ZombieWallSight.PatchCallers(Harmony); // They Hunger: ranged zombies cannot spit over rock
                 Determinism.SceneRandomPatcher.Apply(Harmony, typeof(DXVision.DXScene).Assembly, typeof(ZX.ZXGame).Assembly);
                 Determinism.FieldReadPatcher.Apply(Harmony,
                     AccessTools.Field(typeof(DXVision.DXWorldGrid), nameof(DXVision.DXWorldGrid.VisibleCells)),

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -58,6 +58,10 @@ namespace TABMultiplayer.Settlements
             _testOrdered = false;
             _testSent = false;
             _selectCc = null;
+            _explored = false;
+            _venom = null;
+            _venomTarget = null;
+            ZombieWallSight.Reset();
         }
 
         public static void Plan(Point cell, int settlement) => Planned.Add(new KeyValuePair<Point, int>(cell, settlement));
@@ -117,6 +121,9 @@ namespace TABMultiplayer.Settlements
             public int[,] Index;
             public List<List<Point>> Cells;
             public List<PointF> Centres;
+            public DXLevel Level;
+            public ZXMapDrawer Drawer;
+            public bool[,] Corridors;
         }
 
         private static RoomMap _rooms;
@@ -136,7 +143,7 @@ namespace TABMultiplayer.Settlements
             for (int i = 0; i < cells.Count; i++)
                 if (cells[i].Count >= MinStrongholdCells)
                     foreach (Point p in cells[i]) index[p.X, p.Y] = i;
-            _rooms = new RoomMap { Index = index, Cells = cells, Centres = cells.Select(Net.FixedMapGame.Centre).ToList() };
+            _rooms = new RoomMap { Index = index, Cells = cells, Centres = cells.Select(Net.FixedMapGame.Centre).ToList(), Level = level, Drawer = drawer, Corridors = Net.FixedMapGame.Corridors(level, drawer) };
             _roomsLevel = level;
             return _rooms;
         }
@@ -152,15 +159,35 @@ namespace TABMultiplayer.Settlements
             return 0;
         }
 
-        /// <summary>The free spot nearest the stronghold's middle where the Command Center and a ring of one cell fit.</summary>
+        /// <summary>
+        /// Where the Command Center and a ring of one free cell fit, as far from the stronghold's entrances as the room
+        /// allows (user, 2026-12-10: "not in the entrance, as far from it as possible"): the most steps inside the room
+        /// from any entrance cell to the nearest cell of the Command Center. Ties: nearest the room's middle.
+        /// </summary>
         private static Point? Spot(RoomMap r, int room, DXEntity cc)
         {
-            var inRoom = new HashSet<Point>(r.Cells[room]);
+            List<Point> cells = r.Cells[room];
+            var inRoom = new HashSet<Point>(cells);
+            // Steps from the entrances, inside the room (4-connected).
+            var steps = new Dictionary<Point, int>();
+            var queue = new Queue<Point>();
+            foreach (Point e in Net.FixedMapGame.EntranceCells(r.Drawer, r.Corridors, cells)) { steps[e] = 0; queue.Enqueue(e); }
+            while (queue.Count > 0)
+            {
+                Point p = queue.Dequeue();
+                int d = steps[p] + 1;
+                foreach (var q in new[] { new Point(p.X + 1, p.Y), new Point(p.X - 1, p.Y), new Point(p.X, p.Y + 1), new Point(p.X, p.Y - 1) })
+                    if (inRoom.Contains(q) && !steps.ContainsKey(q)) { steps[q] = d; queue.Enqueue(q); }
+            }
             PointF c = r.Centres[room];
-            foreach (Point p in r.Cells[room].OrderBy(p => (p.X - c.X) * (p.X - c.X) + (p.Y - c.Y) * (p.Y - c.Y)).ThenBy(p => p.X).ThenBy(p => p.Y))
+            Point? best = null;
+            int bestSteps = -1;
+            float bestCentre = float.MaxValue;
+            foreach (Point p in cells)
             {
                 cc.Cell = p;
-                Rectangle a = cc.CellArea;
+                Rectangle area = cc.CellArea;
+                Rectangle a = area;
                 a.Inflate(1, 1);
                 bool fits = true;
                 for (int x = a.Left; x < a.Right && fits; x++)
@@ -169,9 +196,21 @@ namespace TABMultiplayer.Settlements
                         var q = new Point(x, y);
                         fits = inRoom.Contains(q) && DXWorldGrid.IsCellAvailable(q, (uint)ZXBlockMask.All);
                     }
-                if (fits) return p;
+                if (!fits) continue;
+                int near = int.MaxValue;
+                for (int x = area.Left; x < area.Right; x++)
+                    for (int y = area.Top; y < area.Bottom; y++)
+                        near = Math.Min(near, steps.TryGetValue(new Point(x, y), out int s) ? s : 0);
+                float centre = (p.X - c.X) * (p.X - c.X) + (p.Y - c.Y) * (p.Y - c.Y);
+                if (near > bestSteps || (near == bestSteps && centre < bestCentre))
+                {
+                    best = p;
+                    bestSteps = near;
+                    bestCentre = centre;
+                }
             }
-            return null;
+            if (best.HasValue) Log.Info("Founding: Command Center spot " + best.Value + " is " + bestSteps + " steps from the nearest entrance");
+            return best;
         }
 
         // ---------------- the order ----------------
@@ -261,6 +300,8 @@ namespace TABMultiplayer.Settlements
         public static void OnFrameStart()
         {
             if (!Enabled || !DeterminismTest.LevelReady) return;
+            if (!_explored) ExploreAll();
+            ZombieWallSight.Prepare();
             if (DeterministicClock.Ticks < 15) return; // the game sets its own camera when it starts to run
             Hint();
             if (DeterministicClock.Ticks < 60) return; // the start units have their settlement by then
@@ -272,6 +313,30 @@ namespace TABMultiplayer.Settlements
                 // The game's lose path: Defeat marks the settlement fallen, or the game ends when none is left.
                 DXGame.Current.InvokeOnStartFrame(() => ZXSystem_GameLevel.get_Current()?.EndGame(false));
             }
+        }
+
+        private static bool _explored;
+
+        /// <summary>
+        /// The whole map starts explored (user, 2026-12-10): in the dark the players see the terrain and can pick a
+        /// stronghold. Only "explored" (SysMiniMapUpdater.LayerFog); what is watched now (units, buildings) stays as it is.
+        /// Every PC at the same frame start; a resumed save keeps its own (explored) layer.
+        /// </summary>
+        private static void ExploreAll()
+        {
+            _explored = true;
+            try
+            {
+                ZX.Systems.SysMiniMapUpdater map = DXSystem.Get<ZX.Systems.SysMiniMapUpdater>();
+                int[] fog = map?.LayerFog;
+                if (fog == null) { Log.Info("Founding: no fog layer to explore"); return; }
+                int n = 0;
+                for (int i = 0; i < fog.Length; i++)
+                    if (fog[i] != 0) { fog[i] = 0; n++; }
+                map.LayerFogUpdated = true;
+                Log.Info("Founding: the map is explored (" + n + " of " + fog.Length + " cells were dark)");
+            }
+            catch (Exception ex) { Log.Error("Founding: exploring the map failed", ex); }
         }
 
         /// <summary>UI, once: the camera to the own start unit, selected, and what to do.</summary>
@@ -305,6 +370,15 @@ namespace TABMultiplayer.Settlements
                 Log.Info("Founding: test kills settlement " + Count + "'s start unit #" + victim.ID + " at tick " + tick);
                 victim.get_CLife()?.AddDamage(10000000, false, default(ZXDamageType));
             }
+            int venomAt = DeterminismTest.CurrentConfig?.TestVenomWallAtTick ?? 0;
+            if (venomAt > 0 && Enabled)
+            {
+                if (tick == venomAt) TestVenom();
+                else if (_venomTarget != null && tick > venomAt && (tick - venomAt) % 150 == 0 && tick - venomAt <= 3600)
+                    Log.Info("Founding: venom test at tick " + tick + ": tent life " + (_venomTarget as ZXEntity)?.get_CLife()?.Life + (_venomTarget.Disposed ? " (gone)" : "")
+                             + ", venom " + (_venom == null || _venom.Disposed ? "gone" : "at " + _venom.Cell + " range " + (_venom as ZXEntity)?.CurrentAttackRange)
+                             + ", spit refused " + ZombieWallSight.Blocked + " time(s)" + VenomDiagnosis());
+            }
             int at = DeterminismTest.CurrentConfig?.TestFoundHqAtTick ?? 0;
             if (at <= 0 || tick != at || _testOrdered || !Enabled) return;
             _testOrdered = true;
@@ -326,6 +400,73 @@ namespace TABMultiplayer.Settlements
                 travel?.Execute(u, new ZXCommandTarget(new PointF(target.X + 0.5f, target.Y + 0.5f)));
                 Log.Info("Founding: test sends settlement " + s + "'s unit #" + u.ID + " from " + u.Cell + " to the stronghold around " + Point.Round(c) + " (" + target + ")");
             }
+        }
+
+        private static DXEntity _venomTarget;
+        private static DXEntity _venom;
+
+        /// <summary>Test (TestVenomWallAtTick, logic tick, every PC): a tent in a stronghold and a Venom in the corridor behind its rock wall, far from the entrances.</summary>
+        private static void TestVenom()
+        {
+            RoomMap r = Rooms();
+            CommandCenter cc = DXGame.Current.EntitiesOfType(typeof(CommandCenter)).OfType<CommandCenter>().Where(c => !c.Disposed && OwnerOf(c) == 1).OrderBy(c => c.ID).FirstOrDefault();
+            if (r == null || cc == null) { Log.Info("Founding: venom test: no Command Center of settlement 1"); return; }
+            bool[,] rock = ZombieWallSight.RockCells(r.Level, r.Drawer);
+            // A tent inside a stronghold against its rock wall, the Venom in the corridor right behind that rock, both as far
+            // from the stronghold's entrances as the map allows (any stronghold: the spit has to be the only way to reach it).
+            DXEntity tent = EntityTemplates.Buildings.get_TentHouse().CreateInstance();
+            Point? tentAt = null, venomAt = null;
+            double bestD = 0; int bestDoor = -1;
+            for (int room = 0; room < r.Cells.Count; room++)
+            {
+                if (r.Cells[room].Count < MinStrongholdCells) continue;
+                var inRoom = new HashSet<Point>(r.Cells[room]);
+                List<Point> doors = Net.FixedMapGame.EntranceCells(r.Drawer, r.Corridors, r.Cells[room]);
+                int DoorDistance(int x, int y) => doors.Count == 0 ? 999 : doors.Min(d => Math.Max(Math.Abs(d.X - x), Math.Abs(d.Y - y)));
+                foreach (Point p in r.Cells[room])
+                {
+                    tent.Cell = p;
+                    Rectangle a = tent.CellArea;
+                    bool fits = true;
+                    for (int x = a.Left; x < a.Right && fits; x++)
+                        for (int y = a.Top; y < a.Bottom && fits; y++)
+                            fits = inRoom.Contains(new Point(x, y)) && DXWorldGrid.IsCellAvailable(new Point(x, y), (uint)ZXBlockMask.All);
+                    if (!fits) continue;
+                    int tentDoor = DoorDistance(p.X, p.Y);
+                    if (tentDoor < bestDoor) continue;
+                    PointF centre = new PointF(a.X + a.Width / 2f, a.Y + a.Height / 2f);
+                    for (int x = p.X - 6; x <= p.X + 6; x++)
+                        for (int y = p.Y - 6; y <= p.Y + 6; y++)
+                        {
+                            if (x < 0 || y < 0 || x >= r.Corridors.GetLength(0) || y >= r.Corridors.GetLength(1) || !r.Corridors[x, y]) continue;
+                            var q = new PointF(x + 0.5f, y + 0.5f);
+                            double d = Math.Sqrt((q.X - centre.X) * (q.X - centre.X) + (q.Y - centre.Y) * (q.Y - centre.Y));
+                            if (d < 2.5 || d > 4.5 || ZombieWallSight.ClearOfRock(rock, q, centre)) continue;
+                            if (!DXWorldGrid.IsCellAvailable(new Point(x, y), (uint)ZXBlockMask.All)) continue;
+                            if (DeterminismTest.CurrentConfig?.TestVenomGap == true && !DXWorldGrid.IsPointVisibleFrom(q, centre, 2u)) continue; // a gap the game itself leaves open
+                            int door = Math.Min(tentDoor, DoorDistance(x, y));
+                            if (door < bestDoor || (door == bestDoor && d >= bestD - 0.001)) continue;
+                            tentAt = p; venomAt = new Point(x, y); bestD = d; bestDoor = door;
+                        }
+                }
+            }
+            if (!tentAt.HasValue) { Log.Info("Founding: venom test: no wall spot found in any stronghold"); return; }
+            tent.Cell = tentAt.Value;
+            DXEntity venom = EntityTemplates.Zombies.get_ZombieVenom().CreateInstance();
+            venom.Cell = venomAt.Value;
+            _venom = venom;
+            _venomTarget = tent;
+            DXGame.Current.InvokeOnStartFrame(() => { tent.AddToScene(); venom.AddToScene(); });
+            Log.Info("Founding: venom test: tent #" + tent.ID + " at " + tent.Cell + ", Venom #" + venom.ID + " at " + venom.Cell + " behind rock, "
+                     + bestD.ToString("0.0") + " cells apart, " + bestDoor + " cells from an entrance; wall sight " + (DeterminismTest.CurrentConfig?.TestNoWallSight == true ? "off" : "on"));
+        }
+
+        private static string VenomDiagnosis()
+        {
+            if (!(_venom is ZXEntity v) || !(_venomTarget is ZXEntity t) || v.Disposed || t.Disposed) return "";
+            return " [in range " + v.IsEntityInAttackRange(t) + ", game sight " + DXWorldGrid.IsPointVisibleFrom(v.Position, t.Position, 2u)
+                   + ", clear of rock " + ZombieWallSight.ClearOfRock(ZombieWallSight.RockCells(Rooms().Level, Rooms().Drawer), v.Position, t.Position)
+                   + ", enemy " + ((v.GetEnemyMask() & t.BodyCategoryMask) != 0) + ", owner " + OwnerOf(t) + "]";
         }
 
         private static double Dist(PointF a, Point b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));

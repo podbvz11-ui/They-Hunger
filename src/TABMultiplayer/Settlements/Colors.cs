@@ -37,6 +37,9 @@ namespace TABMultiplayer.Settlements
             Applied.Clear();
             Chevrons.Clear();
             ChevronSign.Clear();
+            Rings.Clear();
+            RingColor.Clear();
+            RingOwner.Clear();
         }
 
         /// <summary>Lobby colour index of a settlement: that of its lowest player slot.</summary>
@@ -84,7 +87,9 @@ namespace TABMultiplayer.Settlements
             [HarmonyPrefix]
             private static void Prefix()
             {
-                if (!Determinism.DeterminismTest.LevelReady || ++_frame % 10 != 0) return;
+                if (!Determinism.DeterminismTest.LevelReady) return;
+                if (Rings.Count > 0) { try { MoveRings(); } catch (Exception ex) { Log.Error("Settlements: moving the rings failed", ex); } }
+                if (++_frame % 10 != 0) return;
                 if (!(Settlements.Active || TestAll > 0))
                 {
                     try { UpdateVeteransOnly(); }
@@ -129,10 +134,90 @@ namespace TABMultiplayer.Settlements
                 CSelectable selectable = e.get_CSelectable();
                 if (selectable?._OSelector != null) selectable._OSelector.ColorHue = MapColor(s); // made before the owner was known
                 UpdateChevron(e, o);
+                UpdateRing(e, o, s);
                 VersusFog.UpdateForeign(e, o);
             }
             foreach (ulong gone in Applied.Keys.Where(id => !seen.Contains(id)).ToList()) Applied.Remove(gone);
             foreach (ulong gone in Chevrons.Keys.Where(id => !seen.Contains(id)).ToList()) RemoveChevron(gone);
+            foreach (ulong gone in Rings.Keys.Where(id => !seen.Contains(id)).ToList()) RemoveRing(gone);
+        }
+
+        // ---------------- settlement ring under every unit (user, 2026-12-10: "own units must be easy to tell apart") ----------------
+
+        private static readonly Dictionary<ulong, DXObject> Rings = new Dictionary<ulong, DXObject>();
+        private static readonly Dictionary<ulong, int> RingColor = new Dictionary<ulong, int>();
+        private static readonly Dictionary<int, DXImage> RingImages = new Dictionary<int, DXImage>();
+
+        private static readonly Dictionary<ulong, ZXEntity> RingOwner = new Dictionary<ulong, ZXEntity>();
+
+        /// <summary>
+        /// The ring lies on the ground under the unit, where the game draws its selection circle (the isometric middle
+        /// layer, under the sprites, in world units), so it is lit and shaded like the ground and never covers the unit.
+        /// </summary>
+        private static void UpdateRing(ZXEntity e, DXObject o, int s)
+        {
+            if (!(e is Unit)) return;
+            DXObject layer = DXIsometricGridObject.Current?.IsometricMiddle;
+            if (layer == null) return;
+            int ci = ColorIndex(s);
+            bool has = Rings.TryGetValue(e.ID, out DXObject ring);
+            if (has && (ring.Parent != layer || !RingColor.TryGetValue(e.ID, out int shown) || shown != ci)) { RemoveRing(e.ID); has = false; }
+            if (!has)
+            {
+                ring = new DXObject { Image = RingImage(ci), InheritImageAttributes = false };
+                layer.AddObject(ring);
+                Rings[e.ID] = ring;
+                RingColor[e.ID] = ci;
+                RingOwner[e.ID] = e;
+            }
+            float size = Math.Max(e.Width, e.Height) * e.SelectorAreaFactor * RingWidth;
+            ring.Width = size;
+            ring.Height = size;
+            ring.Center = e.Position;
+        }
+
+        /// <summary>Every frame: the rings follow their units (the colours are checked only every 10th frame).</summary>
+        private static void MoveRings()
+        {
+            foreach (KeyValuePair<ulong, DXObject> r in Rings)
+                if (RingOwner.TryGetValue(r.Key, out ZXEntity e) && !e.Disposed) r.Value.Center = e.Position;
+        }
+
+        private static float RingWidth => (Determinism.DeterminismTest.CurrentConfig?.TestRingPercent ?? 0) > 0 ? Determinism.DeterminismTest.CurrentConfig.TestRingPercent / 100f : 1.4f;
+
+        private static Color Lighter(Color c) => Color.FromArgb(Math.Min(255, c.R + 40), Math.Min(255, c.G + 40), Math.Min(255, c.B + 40));
+
+        private static void RemoveRing(ulong id)
+        {
+            if (!Rings.TryGetValue(id, out DXObject ring)) return;
+            Rings.Remove(id);
+            RingColor.Remove(id);
+            RingOwner.Remove(id);
+            try { ring.Parent?.RemoveObject(ring); }
+            catch (Exception ex) { Log.Error("Settlements: removing a ring failed", ex); }
+        }
+
+        /// <summary>A thick ring in the settlement colour with a dark edge, slightly filled: clear on grass, earth and snow.</summary>
+        private static DXImage RingImage(int colorIndex)
+        {
+            if (RingImages.TryGetValue(colorIndex, out DXImage image)) return image;
+            Color c = MapColors[colorIndex];
+            image = DXImage.FromFunction(() =>
+            {
+                var bmp = new Bitmap(256, 256);
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.Clear(Color.Transparent);
+                    var r = new RectangleF(16, 16, 224, 224);
+                    using (Brush fill = new SolidBrush(Color.FromArgb(90, c))) g.FillEllipse(fill, r);
+                    using (Pen edge = new Pen(Color.FromArgb(220, 0, 0, 0), 30f)) g.DrawEllipse(edge, r);
+                    using (Pen ring = new Pen(Color.FromArgb(255, c), 18f)) g.DrawEllipse(ring, r);
+                }
+                return bmp;
+            });
+            RingImages[colorIndex] = image;
+            return image;
         }
 
         /// <summary>A game without settlements (one colony, or single player): only the veteran chevrons.</summary>

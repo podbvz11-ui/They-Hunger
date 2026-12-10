@@ -252,6 +252,21 @@ namespace TABMultiplayer
         /// <summary>Test only (They Hunger map): at this tick the last settlement's start unit dies (before it founded).</summary>
         public int TestKillStartUnitAtTick { get; private set; }
 
+        /// <summary>Test only (They Hunger map): write Maps\entrances.png (terrain, entrances, added rock) at the load.</summary>
+        public bool TestMapImage { get; private set; }
+
+        /// <summary>Test only: the settlement ring's width in percent of the unit's sprite frame (0 = default).</summary>
+        public int TestRingPercent { get; private set; }
+
+        /// <summary>Test only (They Hunger map): at this tick a tent appears in a stronghold and a Venom zombie in the corridor behind its rock wall.</summary>
+        public int TestVenomWallAtTick { get; private set; }
+
+        /// <summary>Test only: zombie spit is not stopped by rock (the game's own rule), to compare with TestVenomWallAtTick.</summary>
+        public bool TestNoWallSight { get; private set; }
+
+        /// <summary>Test only: TestVenomWallAtTick picks a spot where the game's own sight check sees through the rock.</summary>
+        public bool TestVenomGap { get; private set; }
+
         /// <summary>Test only: the Tab player overview is always shown (and logged).</summary>
         public bool TestPlayerOverview { get; private set; }
 
@@ -708,6 +723,11 @@ RestoreSaveOnStart =
                 config.TestGiftAtTick = GetInt(values, "TestGiftAtTick", 0);
                 config.TestFoundHqAtTick = GetInt(values, "TestFoundHqAtTick", 0);
                 config.TestKillStartUnitAtTick = GetInt(values, "TestKillStartUnitAtTick", 0);
+                config.TestMapImage = GetBool(values, "TestMapImage", false);
+                config.TestRingPercent = GetInt(values, "TestRingPercent", 0);
+                config.TestVenomWallAtTick = GetInt(values, "TestVenomWallAtTick", 0);
+                config.TestNoWallSight = GetBool(values, "TestNoWallSight", false);
+                config.TestVenomGap = GetBool(values, "TestVenomGap", false);
                 config.TestPlayerOverview = GetBool(values, "TestPlayerOverview", false);
                 config.TestViewAllyAtTick = GetInt(values, "TestViewAllyAtTick", 0);
                 config.TestWaveAtTick = GetInt(values, "TestWaveAtTick", 0);
