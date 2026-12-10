@@ -270,6 +270,9 @@ namespace TABMultiplayer
         /// <summary>Test only (They Hunger map): at this tick, log whether a farm can stand on bare ground and its food.</summary>
         public int TestFarmAtTick { get; private set; }
 
+        /// <summary>Test only (They Hunger map): at this tick, log whether settlement 1 may build far from its Command Center in its stronghold.</summary>
+        public int TestStrongholdBuildAtTick { get; private set; }
+
         /// <summary>Test only: the Tab player overview is always shown (and logged).</summary>
         public bool TestPlayerOverview { get; private set; }
 
@@ -732,6 +735,7 @@ RestoreSaveOnStart =
                 config.TestNoWallSight = GetBool(values, "TestNoWallSight", false);
                 config.TestVenomGap = GetBool(values, "TestVenomGap", false);
                 config.TestFarmAtTick = GetInt(values, "TestFarmAtTick", 0);
+                config.TestStrongholdBuildAtTick = GetInt(values, "TestStrongholdBuildAtTick", 0);
                 config.TestPlayerOverview = GetBool(values, "TestPlayerOverview", false);
                 config.TestViewAllyAtTick = GetInt(values, "TestViewAllyAtTick", 0);
                 config.TestWaveAtTick = GetInt(values, "TestWaveAtTick", 0);

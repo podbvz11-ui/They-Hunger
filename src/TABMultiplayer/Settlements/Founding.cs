@@ -151,6 +151,30 @@ namespace TABMultiplayer.Settlements
             return _rooms;
         }
 
+        /// <summary>The strongholds (room numbers, ascending) where settlement <paramref name="s"/> has a Command Center.</summary>
+        internal static List<int> StrongholdsOf(int s)
+        {
+            var rooms = new List<int>(1);
+            RoomMap r = Rooms();
+            if (r == null || s <= 0) return rooms;
+            HashSet<DXEntity> ccs = DXGame.Current.EntitiesOfTypeSet<CommandCenter>();
+            if (ccs == null) return rooms;
+            foreach (DXEntity e in ccs)
+            {
+                if (!(e is CommandCenter cc) || cc.Disposed || OwnerOf(cc) != s) continue;
+                int room = RoomAt(r, cc.Cell);
+                if (room >= 0 && !rooms.Contains(room)) rooms.Add(room);
+            }
+            rooms.Sort();
+            return rooms;
+        }
+
+        /// <summary>The cells of a stronghold (a fixed order).</summary>
+        internal static List<Point> StrongholdCells(int room) => Rooms()?.Cells[room] ?? new List<Point>();
+
+        /// <summary>The stronghold a cell belongs to (-1 = none).</summary>
+        internal static int StrongholdAt(Point p) { RoomMap r = Rooms(); return r == null ? -1 : RoomAt(r, p); }
+
         private static int RoomAt(RoomMap r, Point p) =>
             p.X >= 0 && p.Y >= 0 && p.X < r.Index.GetLength(0) && p.Y < r.Index.GetLength(1) ? r.Index[p.X, p.Y] : -1;
 
@@ -412,6 +436,7 @@ namespace TABMultiplayer.Settlements
             }
             if (Enabled && tick == (DeterminismTest.CurrentConfig?.TestFarmAtTick ?? 0))
                 FarmFood.Test(DXGame.Current.EntitiesOfType(typeof(CommandCenter)).OfType<CommandCenter>().Where(c => !c.Disposed && OwnerOf(c) == 1).Select(c => c.Cell).DefaultIfEmpty(new Point(256, 256)).First());
+            if (Enabled && tick == (DeterminismTest.CurrentConfig?.TestStrongholdBuildAtTick ?? 0)) StrongholdEnergy.Test();
             int venomAt = DeterminismTest.CurrentConfig?.TestVenomWallAtTick ?? 0;
             if (venomAt > 0 && Enabled)
             {

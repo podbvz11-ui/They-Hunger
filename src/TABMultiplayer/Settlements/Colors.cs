@@ -88,7 +88,6 @@ namespace TABMultiplayer.Settlements
             private static void Prefix()
             {
                 if (!Determinism.DeterminismTest.LevelReady) return;
-                if (Rings.Count > 0) { try { MoveRings(); } catch (Exception ex) { Log.Error("Settlements: moving the rings failed", ex); } }
                 if (++_frame % 10 != 0) return;
                 if (!(Settlements.Active || TestAll > 0))
                 {
@@ -177,10 +176,23 @@ namespace TABMultiplayer.Settlements
         }
 
         /// <summary>Every frame: the rings follow their units (the colours are checked only every 10th frame).</summary>
-        private static void MoveRings()
+        /// <summary>
+        /// The ring follows the unit where it is drawn. The frame's render update (DXGame.SetCamera, in parallel) puts the
+        /// smooth, interpolated position into Position (display only, Determinism.RenderPosition) and the next logic tick
+        /// puts the tick's position back, so reading Position later in the frame (RenderFrame) sometimes saw one and
+        /// sometimes the other: the ring stuttered behind a walking unit (user, 2026-12-10). Here it reads the drawn
+        /// position, right after the game set it. Rings changes only in RenderFrame (main thread, not during this loop),
+        /// and each call touches only its own unit's ring.
+        /// </summary>
+        [HarmonyPatch(typeof(DXEntity), "UpdateSceneObjectParallel")]
+        private static class RingFollowPatch
         {
-            foreach (KeyValuePair<ulong, DXObject> r in Rings)
-                if (RingOwner.TryGetValue(r.Key, out ZXEntity e) && !e.Disposed) r.Value.Center = e.Position;
+            [HarmonyPostfix]
+            private static void Postfix(DXEntity __instance)
+            {
+                if (Rings.Count == 0 || !Rings.TryGetValue(__instance.ID, out DXObject ring)) return;
+                ring.Center = __instance.Position;
+            }
         }
 
         private static float RingWidth => (Determinism.DeterminismTest.CurrentConfig?.TestRingPercent ?? 0) > 0 ? Determinism.DeterminismTest.CurrentConfig.TestRingPercent / 100f : 1.4f;
