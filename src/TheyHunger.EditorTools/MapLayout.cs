@@ -110,15 +110,16 @@ namespace TheyHunger.EditorTools
                 List<Point> room = rooms[i];
                 var doors = room.Where(p => Neighbours4(p).Any(q => In(q, w, h) && cls[q.X, q.Y] == Corridor)).ToList();
                 var taken = new List<PointF>(doors.Select(d => new PointF(d.X, d.Y)));
-                float a = room.Count;
+                // The same small deposits in every room (economy A makes each cell worth more), so no room is richer
+                // than another; room size only decides building space.
                 var wants = new List<(float r, ZXMapLayerTerrainType? t, ZXMapLayerObjectType? o, string what)>
                 {
-                    (Clamp((float)Math.Sqrt(a) * 0.13f, 2f, 4.5f), null, ZXMapLayerObjectType.Tree, "trees"),
+                    (3.0f, null, ZXMapLayerObjectType.Tree, "trees"),
                     (1.8f, null, ZXMapLayerObjectType.MineralStone, "stone"),
                     (1.8f, null, ZXMapLayerObjectType.MineralIron, "iron"),
+                    (1.3f, null, ZXMapLayerObjectType.MineralGold, "gold"),
+                    (2.0f, ZXMapLayerTerrainType.Water, null, "pond"),
                 };
-                if (a >= 350) wants.Add((1.3f, null, ZXMapLayerObjectType.MineralGold, "gold"));
-                if (a >= 500) wants.Add((2.2f, ZXMapLayerTerrainType.Water, null, "pond"));
                 var got = new List<string>();
                 foreach (var want in wants)
                 {
