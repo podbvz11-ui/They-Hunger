@@ -67,6 +67,7 @@ dotnet build src/TABMultiplayer -c Release -p:DeployToGame=true    # 빌드 + Mo
 .\tools\run-tests.ps1 -Runs 1 -Parallel 2 -Extra "AutoSession=auto;AutoSessionPlayers=2;AutoSessionSave=newmap:1,0,2;NetMode=off;ReplayInputs=;RecordTicks=900"
 .\tools\test-programme.ps1                                         # 릴리스 전 테스트 (~7분)
 .\tools\release.ps1                                                # GitHub 릴리스 (podbvz11-ui/They-Hunger)
+.\tools\run-editor.ps1 -Commands "layout TheyHunger layout-ref.png","exit"  # 에디터 + 맵 도구 명령 (스팀 확인 창 없이)
 ```
 
 - 로그: `<게임>\Mods\TheyHunger\TheyHunger.log`, `Documents\My Games\They Are Billions\ZXLog.txt`

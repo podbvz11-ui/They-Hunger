@@ -22,7 +22,7 @@ namespace TheyHunger.EditorTools
     {
         private const char Wall = '#', Corridor = '.', Room = 'r';
 
-        public static void Build(string name, string picture, int border)
+        public static void Build(string name, string picture, int border, int minRoom)
         {
             string path = Path.IsPathRooted(picture) ? picture : Path.Combine(EditorEntry.ModPath, picture);
             char[,] cls; int w, h;
@@ -60,17 +60,9 @@ namespace TheyHunger.EditorTools
                     if (cls[x, y] == Room && !keep[x, y]) { cls[x, y] = Corridor; thin++; }
             Log.Write($"  thin room-coloured pixels turned into corridor: {thin}");
 
-            // Rooms: 4-connected groups of room pixels. Specks (the plaza's decorations) become corridor.
-            int[,] comp = new int[w, h];
-            var rooms = new List<List<Point>>();
-            for (int x = 0; x < w; x++)
-                for (int y = 0; y < h; y++)
-                {
-                    if (cls[x, y] != Room || comp[x, y] != 0) continue;
-                    var list = Flood(cls, comp, x, y, rooms.Count + 1);
-                    if (list.Count < 30) { foreach (var p in list) { cls[p.X, p.Y] = Corridor; comp[p.X, p.Y] = -1; } continue; }
-                    rooms.Add(list);
-                }
+            FindRooms(cls, w, h, out int[,] comp, out List<List<Point>> rooms);
+            if (minRoom > 0 && FixSmallRooms(cls, comp, rooms, w, h, minRoom))
+                FindRooms(cls, w, h, out comp, out rooms);
             int[,] dist = DistanceToNonRoom(cls, w, h);
             Log.Write($"  layout {Path.GetFileName(path)} {w}x{h}: {rooms.Count} rooms, sizes(px) " + string.Join(",", rooms.Select(r => r.Count).OrderByDescending(c => c)));
 
@@ -149,6 +141,101 @@ namespace TheyHunger.EditorTools
             proj.SaveToFile(Commands.ProjectPath(name));
             Log.Write($"  built {name}: {rooms.Count} rooms, wall cells={walls}, room cells={roomCells}, resource spots={placed}");
             Commands.Report(name, level);
+        }
+
+        /// <summary>Rooms: 4-connected groups of room pixels. Specks (the plaza's decorations) become corridor.</summary>
+        private static void FindRooms(char[,] cls, int w, int h, out int[,] comp, out List<List<Point>> rooms)
+        {
+            comp = new int[w, h];
+            rooms = new List<List<Point>>();
+            for (int x = 0; x < w; x++)
+                for (int y = 0; y < h; y++)
+                {
+                    if (cls[x, y] != Room || comp[x, y] != 0) continue;
+                    var list = Flood(cls, comp, x, y, rooms.Count + 1);
+                    if (list.Count < 30) { foreach (var p in list) { cls[p.X, p.Y] = Corridor; comp[p.X, p.Y] = -1; } continue; }
+                    rooms.Add(list);
+                }
+        }
+
+        /// <summary>
+        /// Rooms smaller than minPx (the whole walled space) are merged into the room on the other side of a shared
+        /// wall (the wall between them is opened and the small room's own doors are walled up), or, with no such
+        /// neighbour, filled with rock. Smallest first; a room that has absorbed another is never filled.
+        /// </summary>
+        private static bool FixSmallRooms(char[,] cls, int[,] comp, List<List<Point>> rooms, int w, int h, int minPx)
+        {
+            int[,] toCorridor = DistanceTo(cls, w, h, Corridor);
+            var size = new Dictionary<int, int>();
+            var grown = new HashSet<int>();
+            foreach (var r in rooms) size[comp[r[0].X, r[0].Y]] = r.Count;
+            var dirs = new[] { new Point(1, 0), new Point(-1, 0), new Point(0, 1), new Point(0, -1) };
+            bool changed = false;
+            foreach (var room in rooms.OrderBy(r => r.Count).ToList())
+            {
+                int id = comp[room[0].X, room[0].Y];
+                if (size[id] >= minPx || grown.Contains(id)) continue;
+                var contact = new Dictionary<int, HashSet<Point>>();
+                foreach (Point p in room)
+                    foreach (Point d in dirs)
+                    {
+                        var wall = new List<Point>();
+                        for (int k = 1; k <= 4; k++)
+                        {
+                            int qx = p.X + d.X * k, qy = p.Y + d.Y * k;
+                            if (qx < 0 || qy < 0 || qx >= w || qy >= h) break;
+                            if (cls[qx, qy] == Wall) { wall.Add(new Point(qx, qy)); continue; }
+                            int other = comp[qx, qy];
+                            if (cls[qx, qy] == Room && other > 0 && other != id && wall.Count > 0)
+                            {
+                                if (!contact.TryGetValue(other, out var set)) contact[other] = set = new HashSet<Point>();
+                                set.UnionWith(wall);
+                            }
+                            break;
+                        }
+                    }
+                var mid = new Point((int)room.Average(p => p.X), (int)room.Average(p => p.Y));
+                var best = contact.Where(c => c.Value.Count >= 6).OrderByDescending(c => c.Value.Count).FirstOrDefault();
+                if (best.Value != null)
+                {
+                    int doors = 0;
+                    foreach (Point p in room)
+                        if (toCorridor[p.X, p.Y] <= 2) { cls[p.X, p.Y] = Wall; doors++; }
+                    foreach (Point q in best.Value) cls[q.X, q.Y] = Room;
+                    size[best.Key] += size[id];
+                    grown.Add(best.Key);
+                    Log.Write($"  small room at px ({mid.X},{mid.Y}), {room.Count} px: merged into the room next to it (opened {best.Value.Count} wall px, closed {doors} door px)");
+                }
+                else
+                {
+                    foreach (Point p in room) cls[p.X, p.Y] = Wall;
+                    Log.Write($"  small room at px ({mid.X},{mid.Y}), {room.Count} px: no room shares a wall with it, filled with rock");
+                }
+                changed = true;
+            }
+            return changed;
+        }
+
+        /// <summary>Chessboard distance from each pixel to the nearest pixel of the given class.</summary>
+        private static int[,] DistanceTo(char[,] cls, int w, int h, char target)
+        {
+            var d = new int[w, h];
+            var queue = new Queue<Point>();
+            for (int x = 0; x < w; x++)
+                for (int y = 0; y < h; y++)
+                    if (cls[x, y] == target) { d[x, y] = 0; queue.Enqueue(new Point(x, y)); } else d[x, y] = int.MaxValue;
+            while (queue.Count > 0)
+            {
+                Point p = queue.Dequeue();
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        int qx = p.X + dx, qy = p.Y + dy;
+                        if (qx < 0 || qy < 0 || qx >= w || qy >= h || d[qx, qy] <= d[p.X, p.Y] + 1) continue;
+                        d[qx, qy] = d[p.X, p.Y] + 1; queue.Enqueue(new Point(qx, qy));
+                    }
+            }
+            return d;
         }
 
         private static char Classify(Color c)
