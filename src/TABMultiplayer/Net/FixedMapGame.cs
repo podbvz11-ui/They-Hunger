@@ -131,7 +131,9 @@ namespace TABMultiplayer.Net
                     ZXLevelState.get_Current().WriteCurrentGameState();
                     game.CurrentGameSystem = DXSystem.Load<ZXSystem_GameLevel>(false);
                     RemoveWater(level, extension.MapDrawer);
+                    RemoveGold(level, extension.MapDrawer);
                     NarrowEntrances(level, extension.MapDrawer);
+                    PlaceOil(level, extension.MapDrawer);
                     PlaceStarts(level, extension.MapDrawer, Math.Max(1, Settlements.Settlements.Count));
                 }
                 finally
@@ -222,6 +224,90 @@ namespace TABMultiplayer.Net
                 groups.Add(group);
             }
             return groups;
+        }
+
+        /// <summary>
+        /// No gold ore on a They Hunger map (user, 2026-12-10: gold comes from houses such as tents anyway). The gold cells
+        /// become plain ground. Level-load scope: the same on every PC.
+        /// </summary>
+        private static void RemoveGold(DXLevel level, ZXMapDrawer drawer)
+        {
+            int n = level.NCells, cells = 0;
+            for (int x = 0; x < n; x++)
+                for (int y = 0; y < n; y++)
+                    if (drawer.LayerObjects[x, y] == ZXMapLayerObjectType.MineralGold)
+                    {
+                        drawer.LayerObjects[x, y] = ZXMapLayerObjectType.None;
+                        cells++;
+                    }
+            int entities = level.Entities.RemoveAll(e => e.Template != null && e.Template.ID == EntityTemplates.Geology.get_MineralGoldA().ID);
+            Log.Info("FixedMapGame: gold ore removed (" + cells + " cells, " + entities + " entities)");
+        }
+
+        /// <summary>
+        /// One oil source (2 x 2, for an oil platform) in every stronghold (user, 2026-12-10), never near an entrance: where
+        /// it fits with a free ring of one cell (grass, no tree, ore or rock) at about 60% of the stronghold's longest walk
+        /// from its entrances, at least half of it. That keeps the farthest corner free for the Command Center
+        /// (Founding.Spot). Strongholds that already have an oil source keep theirs. Level-load scope, fixed order.
+        /// </summary>
+        private static void PlaceOil(DXLevel level, ZXMapDrawer drawer)
+        {
+            List<List<Point>> rooms = Strongholds(level, drawer);
+            bool[,] corridors = Corridors(level, drawer);
+            var taken = level.Entities.Where(e => e.CellArea.Width > 0 && e.CellArea.Height > 0).Select(e => e.CellArea).ToList();
+            var oil = level.Entities.OfType<OilSource>().Select(e => e.Cell).ToList();
+            int placed = 0, kept = 0, none = 0;
+            var log = new List<string>();
+            foreach (List<Point> cells in rooms)
+            {
+                if (cells.Count < Settlements.Founding.MinStrongholdCells) continue;
+                var inRoom = new HashSet<Point>(cells);
+                if (oil.Any(inRoom.Contains)) { kept++; continue; }
+                var steps = new Dictionary<Point, int>();
+                var queue = new Queue<Point>();
+                foreach (Point e in EntranceCells(drawer, corridors, cells)) { steps[e] = 0; queue.Enqueue(e); }
+                while (queue.Count > 0)
+                {
+                    Point p = queue.Dequeue();
+                    int d = steps[p] + 1;
+                    foreach (var q in new[] { new Point(p.X + 1, p.Y), new Point(p.X - 1, p.Y), new Point(p.X, p.Y + 1), new Point(p.X, p.Y - 1) })
+                        if (inRoom.Contains(q) && !steps.ContainsKey(q)) { steps[q] = d; queue.Enqueue(q); }
+                }
+                int longest = steps.Count == 0 ? 0 : steps.Values.Max();
+                int target = longest * 6 / 10, least = longest / 2;
+                Rectangle? best = null;
+                int bestScore = -1, bestOff = int.MaxValue;
+                foreach (Point p in cells)
+                {
+                    var area = new Rectangle(p.X, p.Y, 2, 2);
+                    Rectangle ring = area;
+                    ring.Inflate(1, 1);
+                    bool fits = true;
+                    for (int x = ring.Left; x < ring.Right && fits; x++)
+                        for (int y = ring.Top; y < ring.Bottom && fits; y++)
+                            fits = inRoom.Contains(new Point(x, y)) && drawer.LayerObjects[x, y] == ZXMapLayerObjectType.None;
+                    if (!fits || taken.Any(t => t.IntersectsWith(ring))) continue;
+                    int score = int.MaxValue;
+                    for (int x = area.Left; x < area.Right; x++)
+                        for (int y = area.Top; y < area.Bottom; y++)
+                            score = Math.Min(score, steps.TryGetValue(new Point(x, y), out int s) ? s : 0);
+                    if (score < least) continue;
+                    int off = Math.Abs(score - target);
+                    if (off < bestOff) { best = area; bestOff = off; bestScore = score; }
+                }
+                if (!best.HasValue) { none++; continue; }
+                level.CreateEntity(EntityTemplates.Geology.get_OilSource(), best.Value);
+                taken.Add(best.Value);
+                placed++;
+                log.Add(best.Value.Location + " " + bestScore + "/" + longest);
+            }
+            if (_picture.HasValue)
+            {
+                WriteMapImage(level, drawer, _picture.Value.Key, _picture.Value.Value, level.Entities.OfType<OilSource>().Select(e => e.CellArea).ToList());
+                _picture = null;
+            }
+            Log.Info("FixedMapGame: oil sources: " + placed + " placed, " + kept + " kept, " + none + " strongholds without room ("
+                     + string.Join(", ", log) + " steps from the entrances)");
         }
 
         /// <summary>
@@ -329,11 +415,14 @@ namespace TABMultiplayer.Net
             Log.Info("FixedMapGame: " + entrances + " stronghold entrances (cells " + string.Join(",", before) + "); " + narrowed + " narrowed to "
                      + MaxEntranceCells + " cells with " + closedCells + " cells of rock");
             bool picture = false; try { picture = Config.Load(ModEntry.DataPath).TestMapImage; } catch { }
-            if (picture) WriteMapImage(level, drawer, entranceCells, rockCells);
+            _picture = picture ? new KeyValuePair<HashSet<Point>, HashSet<Point>>(entranceCells, rockCells) : (KeyValuePair<HashSet<Point>, HashSet<Point>>?)null;
         }
 
         /// <summary>Test: the map's cells as a picture (2 px per cell): grass, earth, rock, water, other objects, entrances, added rock.</summary>
-        private static void WriteMapImage(DXLevel level, ZXMapDrawer drawer, HashSet<Point> entrances, HashSet<Point> rock)
+        /// <summary>TestMapImage: entrances and added rock, kept until the oil sources are placed.</summary>
+        private static KeyValuePair<HashSet<Point>, HashSet<Point>>? _picture;
+
+        private static void WriteMapImage(DXLevel level, ZXMapDrawer drawer, HashSet<Point> entrances, HashSet<Point> rock, List<Rectangle> oil)
         {
             try
             {
@@ -346,9 +435,13 @@ namespace TABMultiplayer.Net
                             var p = new Point(x, y);
                             ZXMapLayerObjectType o = drawer.LayerObjects[x, y];
                             ZXMapLayerTerrainType t = drawer.LayerTerrain[x, y];
-                            Color c = rock.Contains(p) ? Color.Yellow
+                            Color c = oil.Any(r => r.Contains(p)) ? Color.Black
+                                : rock.Contains(p) ? Color.Yellow
                                 : entrances.Contains(p) ? Color.Red
                                 : o == ZXMapLayerObjectType.Mountain ? Color.FromArgb(90, 90, 90)
+                                : o == ZXMapLayerObjectType.MineralGold ? Color.Gold
+                                : o == ZXMapLayerObjectType.MineralStone ? Color.WhiteSmoke
+                                : o == ZXMapLayerObjectType.MineralIron ? Color.SteelBlue
                                 : o != ZXMapLayerObjectType.None ? Color.FromArgb(20, 90, 20)
                                 : t == ZXMapLayerTerrainType.Water ? Color.RoyalBlue
                                 : t == ZXMapLayerTerrainType.Grass ? Color.FromArgb(120, 200, 90)

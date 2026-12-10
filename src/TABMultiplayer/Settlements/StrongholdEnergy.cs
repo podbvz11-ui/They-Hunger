@@ -101,6 +101,21 @@ namespace TABMultiplayer.Settlements
                          + ", may build " + other + (other ? "" : " (" + otherWhy + ")") + "; level Command Center " + (ZX.ZXLevelState.get_Current()?.CurrentCommandCenter != null));
             }
             finally { Settlements.Swap(back); }
+            // The stronghold's oil source takes an oil platform of settlement 1.
+            back = Settlements.Swap(1);
+            try
+            {
+                OilSource oil = null;
+                foreach (DXVision.DXEntity e in DXVision.DXGame.Current.EntitiesOfType(typeof(OilSource)))
+                    if (e is OilSource o && Founding.StrongholdAt(o.Cell) == rooms[0]) oil = o;
+                if (oil == null) { Log.Info("StrongholdEnergy test: no oil source in settlement 1's stronghold"); return; }
+                var platform = ZX.EntityTemplates.Buildings.get_OilPlatform().CreateInstance() as Structure;
+                platform.CellArea = oil.CellArea;
+                bool ok = Placeable(platform);
+                Log.Info("StrongholdEnergy test: oil source at " + oil.CellArea + ", platform at " + platform.CellArea + ": settlement 1 may build " + ok
+                         + (ok ? "" : " (" + ZX.Entities.ZXEntity.MessageForCannotBuildInCurrentCell + ")"));
+            }
+            finally { Settlements.Swap(back); }
         }
     }
 }

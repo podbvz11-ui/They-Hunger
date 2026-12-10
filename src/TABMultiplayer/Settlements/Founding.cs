@@ -224,6 +224,14 @@ namespace TABMultiplayer.Settlements
                     resDist[x - box.X, y - box.Y] = resource ? 0 : int.MaxValue;
                     if (resource) resQueue.Enqueue(new Point(x, y));
                 }
+            // The oil source (Net.FixedMapGame.PlaceOil) counts too: it is the oil platform's place.
+            foreach (DXEntity e in DXGame.Current.EntitiesOfType(typeof(OilSource)).OrderBy(e => e.ID))
+            {
+                Rectangle a = e.CellArea;
+                for (int x = a.Left; x < a.Right; x++)
+                    for (int y = a.Top; y < a.Bottom; y++)
+                        if (box.Contains(x, y) && resDist[x - box.X, y - box.Y] != 0) { resDist[x - box.X, y - box.Y] = 0; resQueue.Enqueue(new Point(x, y)); }
+            }
             while (resQueue.Count > 0)
             {
                 Point p = resQueue.Dequeue();
@@ -273,7 +281,7 @@ namespace TABMultiplayer.Settlements
                 }
             }
             if (best.HasValue) Log.Info("Founding: Command Center spot " + best.Value + " is " + bestSteps + " steps from the nearest entrance, "
-                                        + bestFree + " cells from trees and minerals");
+                                        + bestFree + " cells from trees, minerals and oil");
             return best;
         }
 
