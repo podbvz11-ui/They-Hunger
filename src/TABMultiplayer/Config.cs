@@ -246,6 +246,12 @@ namespace TABMultiplayer
         /// <summary>Test only: at this tick player 1 sends 100 gold and 100 wood to settlement 2 (no market needed).</summary>
         public int TestGiftAtTick { get; private set; }
 
+        /// <summary>Test only (They Hunger map): from this tick each player walks the start unit to the nearest free stronghold and founds the Command Center there.</summary>
+        public int TestFoundHqAtTick { get; private set; }
+
+        /// <summary>Test only (They Hunger map): at this tick the last settlement's start unit dies (before it founded).</summary>
+        public int TestKillStartUnitAtTick { get; private set; }
+
         /// <summary>Test only: the Tab player overview is always shown (and logged).</summary>
         public bool TestPlayerOverview { get; private set; }
 
@@ -700,6 +706,8 @@ RestoreSaveOnStart =
                 config.TestBuildingColorPercent = GetInt(values, "TestBuildingColorPercent", 0);
                 config.TestColorAllSettlement = GetInt(values, "TestColorAllSettlement", 0);
                 config.TestGiftAtTick = GetInt(values, "TestGiftAtTick", 0);
+                config.TestFoundHqAtTick = GetInt(values, "TestFoundHqAtTick", 0);
+                config.TestKillStartUnitAtTick = GetInt(values, "TestKillStartUnitAtTick", 0);
                 config.TestPlayerOverview = GetBool(values, "TestPlayerOverview", false);
                 config.TestViewAllyAtTick = GetInt(values, "TestViewAllyAtTick", 0);
                 config.TestWaveAtTick = GetInt(values, "TestWaveAtTick", 0);

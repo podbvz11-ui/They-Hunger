@@ -86,6 +86,7 @@ namespace TABMultiplayer.Settlements
             Determinism.BuildRefund.Reset();
             Mayors.Reset();
             MayorParams.Reset();
+            Founding.Reset();
             VersusRules.Reset();
             _cameraDone = false;
             _assignLogs = 0;
@@ -187,6 +188,7 @@ namespace TABMultiplayer.Settlements
         /// </summary>
         public static void ProcessPending()
         {
+            Founding.OnFrameStart(); // also a game of one
             if (!Active) return;
             Economy.CheckLevel();
             if (!_cameraDone) CameraToOwnStart();
@@ -207,11 +209,12 @@ namespace TABMultiplayer.Settlements
             foreach (DXEntity e in pending)
             {
                 if (e.Disposed || !(e is ZXEntity z) || z.Team != ZXTeamType.Player) continue;
-                int s = NearestStart(e.Cell);
+                int planned = Founding.PlannedOwner(e); // They Hunger's start units (no start yet)
+                int s = planned > 0 ? planned : NearestStart(e.Cell);
                 if (s == 0) continue;
                 bool added = false;
                 lock (Gate) if (!Owner.ContainsKey(e.ID)) { Owner[e.ID] = s; added = true; }
-                if (added) { LogAssignment(e, s, "nearest start"); MayorParams.PointAtOwn(e); VersusRules.Enqueue(e); }
+                if (added) { LogAssignment(e, s, planned > 0 ? "start unit" : "nearest start"); MayorParams.PointAtOwn(e); VersusRules.Enqueue(e); }
             }
             VersusRules.Process();
         }
@@ -245,6 +248,7 @@ namespace TABMultiplayer.Settlements
             {
                 int own = SettlementOfPlayer(Net.Lockstep.LocalPlayer);
                 if (own < 1 || own > StartCells.Count) return; // also settlement 1: its start need not be the game's
+                if (StartCells[own - 1] == Point.Empty) return; // They Hunger: not founded yet (Founding shows the start unit)
                 ZXSystem_GameLevel level = ZXSystem_GameLevel.get_Current();
                 if (level == null) return;
                 RectangleF before = level.Scene.CameraArea;
@@ -312,6 +316,7 @@ namespace TABMultiplayer.Settlements
             long bestD = long.MaxValue;
             for (int i = 0; i < StartCells.Count; i++)
             {
+                if (StartCells[i] == Point.Empty) continue; // not founded yet (They Hunger)
                 long dx = cell.X - StartCells[i].X, dy = cell.Y - StartCells[i].Y;
                 long d = dx * dx + dy * dy;
                 if (d < bestD) { bestD = d; best = i + 1; }

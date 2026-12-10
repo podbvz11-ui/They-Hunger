@@ -21,9 +21,8 @@ namespace TABMultiplayer.Net
     /// game's own Custom Levels button does (ZXSystem_StartScreen._BCustomLevels_Activated), deterministically like
     /// NewMapGame: multiplayer mode first, the seeded generators reset, the whole set-up in level-load scope.
     ///
-    /// Until the start unit that walks to a stronghold and builds the Command Center there exists (to-do), every
-    /// settlement gets a Command Center and the game's start army in a stronghold of its own, as far from the middle
-    /// (the zombie base) and from each other as the map allows.
+    /// No settlement has a Command Center at the start: each gets one start unit near the middle (the zombie base), which
+    /// the player walks to a stronghold (a grass area) to found the Command Center there (Settlements.Founding).
     /// </summary>
     internal static class FixedMapGame
     {
@@ -145,66 +144,56 @@ namespace TABMultiplayer.Net
             }, LoadingMessages(game), showLoadingScreen: true);
         }
 
-        // ---------------- starts (until the start unit builds the Command Center itself) ----------------
+        // ---------------- starts: one start unit per settlement near the middle ----------------
+
+        /// <summary>Directions from the middle (whole cells, no trigonometry: the same on every PC).</summary>
+        private static readonly Point[] StartOffsets =
+        {
+            new Point(-12, 0), new Point(12, 0), new Point(0, -12), new Point(0, 12),
+            new Point(-9, -9), new Point(9, 9), new Point(9, -9), new Point(-9, 9),
+        };
 
         /// <summary>
-        /// The map's strongholds are its grass areas (the editor paints rooms grass, corridors earth, walls mountain). The
-        /// editor's own Command Center (in the middle, where the zombie base will be) goes; each settlement gets one in the
-        /// stronghold farthest from the middle and from the starts chosen before it, with 4 Rangers and 1 Soldier beside
-        /// it like the game's start. Level-load scope, fixed order: the same on every PC.
+        /// The editor's own Command Center (in the middle, where the zombie base will be) goes. Every settlement gets one
+        /// start unit near the middle; the player walks it to a stronghold and founds the Command Center there
+        /// (Settlements.Founding). Level-load scope, fixed order: the same on every PC.
         /// </summary>
         private static void PlaceStarts(DXLevel level, ZXMapDrawer drawer, int settlements)
         {
             int removed = level.Entities.RemoveAll(e => e is CommandCenter);
             List<List<Point>> rooms = Strongholds(level, drawer);
-            Log.Info("FixedMapGame: " + rooms.Count + " strongholds (" + string.Join(",", rooms.Select(r => r.Count)) + " cells); removed the editor's "
+            Log.Info("FixedMapGame: " + rooms.Count(r => r.Count >= Settlements.Founding.MinStrongholdCells) + " strongholds ("
+                     + string.Join(",", rooms.Where(r => r.Count >= Settlements.Founding.MinStrongholdCells).Select(r => r.Count)) + " cells); removed the editor's "
                      + removed + " Command Center(s)");
-            var middle = new PointF(level.NCells / 2f, level.NCells / 2f);
-            var taken = new List<PointF>();
-            var used = new HashSet<int>();
-            double Dist(PointF a, PointF b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+            var middle = new Point(level.NCells / 2, level.NCells / 2);
+            var used = new HashSet<Point>();
             for (int s = 1; s <= settlements; s++)
             {
-                int best = -1;
-                double bestScore = double.MinValue;
-                for (int i = 0; i < rooms.Count; i++)
-                {
-                    if (used.Contains(i) || rooms[i].Count < 400) continue;
-                    PointF c = Centre(rooms[i]);
-                    // Far from the starts chosen before (most), and from the middle (some): opposite corners for two.
-                    double score = (taken.Count == 0 ? 0 : taken.Min(t => Dist(t, c))) + 0.25 * Dist(middle, c);
-                    if (score > bestScore + 0.001) { bestScore = score; best = i; }
-                }
-                if (best < 0) { Log.Error("FixedMapGame: no stronghold left for settlement " + s); continue; }
-                used.Add(best);
-                PointF centre = Centre(rooms[best]);
-                taken.Add(centre);
-                DXEntity cc = EntityTemplates.Buildings.get_CommandCenter().CreateInstance();
-                var free = new HashSet<Point>(rooms[best].Where(p => Free(level, drawer, p)));
-                Point? spot = rooms[best]
-                    .OrderBy(p => (p.X - centre.X) * (p.X - centre.X) + (p.Y - centre.Y) * (p.Y - centre.Y)).ThenBy(p => p.X).ThenBy(p => p.Y)
-                    .Cast<Point?>()
-                    .FirstOrDefault(p => { cc.Cell = p.Value; Rectangle a = cc.CellArea; a.Inflate(1, 1); return Cells(a).All(free.Contains); });
-                if (!spot.HasValue) { Log.Error("FixedMapGame: no room for settlement " + s + "'s Command Center in the stronghold at " + centre); continue; }
-                cc.Cell = spot.Value;
-                level.AddEntity(cc);
-                foreach (Point p in Cells(cc.CellArea)) free.Remove(p);
-                Settlements.Settlements.SetStart(s, cc.Cell);
-                int army = 0;
-                Point corner = new Point(cc.CellArea.Right, cc.CellArea.Bottom);
-                foreach (Point p in free.OrderBy(p => (p.X - corner.X) * (p.X - corner.X) + (p.Y - corner.Y) * (p.Y - corner.Y)).ThenBy(p => p.X).ThenBy(p => p.Y).Take(5).ToList())
-                {
-                    level.CreateEntity(army < 4 ? EntityTemplates.Units.get_Ranger() : EntityTemplates.Units.get_SoldierRegular(), p);
-                    free.Remove(p);
-                    army++;
-                }
-                Log.Info("FixedMapGame: settlement " + s + "'s Command Center at " + cc.Cell + " in the stronghold of " + rooms[best].Count
-                         + " cells around " + Point.Round(centre) + ", " + army + " units beside it");
+                Point o = StartOffsets[(s - 1) % StartOffsets.Length];
+                int ring = 1 + (s - 1) / StartOffsets.Length;
+                var target = new Point(middle.X + o.X * ring, middle.Y + o.Y * ring);
+                Point? spot = null;
+                long best = long.MaxValue;
+                for (int x = target.X - 30; x <= target.X + 30; x++)
+                    for (int y = target.Y - 30; y <= target.Y + 30; y++)
+                    {
+                        var p = new Point(x, y);
+                        if (used.Contains(p) || !Walkable(level, drawer, p)) continue;
+                        long d = (long)(x - target.X) * (x - target.X) + (long)(y - target.Y) * (y - target.Y);
+                        if (d < best) { best = d; spot = p; }
+                    }
+                if (!spot.HasValue) { Log.Error("FixedMapGame: no free cell for settlement " + s + "'s start unit near " + target); continue; }
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int dy = -1; dy <= 1; dy++)
+                        used.Add(new Point(spot.Value.X + dx, spot.Value.Y + dy));
+                level.CreateEntity(EntityTemplates.Units.get_Ranger(), spot.Value);
+                Settlements.Founding.Plan(spot.Value, s);
+                Log.Info("FixedMapGame: settlement " + s + "'s start unit (Ranger) at " + spot.Value);
             }
         }
 
         /// <summary>Grass areas (4-connected), in a fixed order: by their first cell, x then y.</summary>
-        private static List<List<Point>> Strongholds(DXLevel level, ZXMapDrawer drawer)
+        internal static List<List<Point>> Strongholds(DXLevel level, ZXMapDrawer drawer)
         {
             int n = level.NCells;
             var seen = new bool[n, n];
@@ -232,17 +221,12 @@ namespace TABMultiplayer.Net
             return rooms;
         }
 
-        private static bool Free(DXLevel level, ZXMapDrawer drawer, Point p) =>
-            level.IsCellInPlayableArea(p) && drawer.LayerTerrain[p.X, p.Y] == ZXMapLayerTerrainType.Grass && drawer.LayerObjects[p.X, p.Y] == ZXMapLayerObjectType.None;
+        /// <summary>Open ground: on the playable map, no object (wall, tree, resource), no water.</summary>
+        private static bool Walkable(DXLevel level, ZXMapDrawer drawer, Point p) =>
+            p.X >= 0 && p.Y >= 0 && p.X < level.NCells && p.Y < level.NCells && level.IsCellInPlayableArea(p)
+            && drawer.LayerTerrain[p.X, p.Y] != ZXMapLayerTerrainType.Water && drawer.LayerObjects[p.X, p.Y] == ZXMapLayerObjectType.None;
 
-        private static PointF Centre(List<Point> cells) => new PointF((float)cells.Average(p => p.X), (float)cells.Average(p => p.Y));
-
-        private static IEnumerable<Point> Cells(Rectangle r)
-        {
-            for (int x = r.Left; x < r.Right; x++)
-                for (int y = r.Top; y < r.Bottom; y++)
-                    yield return new Point(x, y);
-        }
+        internal static PointF Centre(List<Point> cells) => new PointF((float)cells.Average(p => p.X), (float)cells.Average(p => p.Y));
 
         /// <summary>The loading screen tips, as the game's own new-game button passes them.</summary>
         private static List<string> LoadingMessages(ZXGame game)

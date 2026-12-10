@@ -119,6 +119,7 @@ namespace TABMultiplayer.Settlements
                 DXHelper_Task.ExecuteWithDelay(2000, () => ZXSystem_GameLevel.get_Current().EndGame(won: true));
             }
             TestSpawn.OnTickEnd(tick);
+            Founding.OnTickEnd(tick);
             int xpAt = Determinism.DeterminismTest.CurrentConfig?.TestExperienceAtTick ?? 0;
             if (xpAt > 0 && tick == xpAt)
             {
@@ -287,8 +288,10 @@ namespace TABMultiplayer.Settlements
                 try
                 {
                     HashSet<int> standing = Standing();
-                    List<int> newlyFallen = Enumerable.Range(1, Settlements.Count).Where(s => !standing.Contains(s) && !Fallen.Contains(s)).ToList();
-                    if (standing.Count == 0) { Log.Info("Settlements: no settlement is left; the game is lost"); return true; }
+                    // They Hunger: a settlement whose start unit still walks to its stronghold has not fallen.
+                    var waiting = new HashSet<int>(Enumerable.Range(1, Settlements.Count).Where(Founding.Waiting));
+                    List<int> newlyFallen = Enumerable.Range(1, Settlements.Count).Where(s => !standing.Contains(s) && !waiting.Contains(s) && !Fallen.Contains(s)).ToList();
+                    if (standing.Count == 0 && waiting.Count == 0) { Log.Info("Settlements: no settlement is left; the game is lost"); return true; }
                     if (newlyFallen.Count == 0)
                     {
                         // Every settlement still stands: a loss for another reason (a level event); the game's own rule.
