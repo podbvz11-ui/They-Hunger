@@ -47,7 +47,10 @@ namespace TABMultiplayer.Settlements
         /// <summary>The test levels its buildings up to this (there is no limit in the game).</summary>
         private const int TestLevel = 7;
 
-        private static readonly Dictionary<ulong, int> Levels = new Dictionary<ulong, int>();
+        /// <summary>Level per settlement and kind of building ("settlement|kind", see <see cref="KindOf"/>).</summary>
+        private static readonly Dictionary<string, int> Levels = new Dictionary<string, int>();
+        /// <summary>Old saves (one level per building, "hlevel id level"): resolved to kinds at the first tick.</summary>
+        private static readonly List<KeyValuePair<ulong, int>> OldLevels = new List<KeyValuePair<ulong, int>>();
         private static readonly object Gate = new object();
         private static ulong _tent, _cottage, _stone;
 
@@ -60,22 +63,61 @@ namespace TABMultiplayer.Settlements
         /// <summary>The levels and the test, not the button (any thread: a level load calls it).</summary>
         public static void ClearLevels()
         {
-            lock (Gate) Levels.Clear();
+            lock (Gate) { Levels.Clear(); OldLevels.Clear(); }
+            WallLevels.Clear();
+            UnitLevels.Clear();
             _test = null;
             _testOthers.Clear();
             _testSubmitted.Clear();
+            _testWall = null;
+            _testTwin = null;
+            _testCc = null;
+            _testWallSent = 0;
+            _testUnit = null;
+            _testUnitSent = 0;
+            _testDoorWall = null;
+            _testDoorShown = false;
         }
 
         public static double Factor(int level) => 1 + LevelStep * (Math.Max(1, level) - 1);
 
-        public static int LevelOf(DXEntity e)
+        /// <summary>
+        /// Buildings of one kind share their level (user 2026-12-11), per settlement: houses (tent, wooden house, stone
+        /// house) are one kind, any other building its own type.
+        /// </summary>
+        public static string KindOf(DXEntity e) => IsHouse(e) ? "house" : e?.Template?.Name ?? "?";
+
+        /// <summary>The settlement whose levels count for an entity (a game of one player: 1).</summary>
+        public static int OwnerOf(DXEntity e) => Settlements.Active ? Settlements.OwnerOf(e) : 1;
+
+        private static string Key(int s, string kind) => s.ToString(CultureInfo.InvariantCulture) + "|" + kind;
+
+        public static int LevelOf(int s, string kind)
         {
-            if (e == null) return 1;
-            lock (Gate) return Levels.TryGetValue(e.ID, out int l) ? l : 1;
+            lock (Gate) return Levels.TryGetValue(Key(s, kind), out int l) ? l : 1;
         }
 
-        /// <summary>Houses with a level (read back from a sidecar file included).</summary>
-        public static int Count { get { lock (Gate) return Levels.Count; } }
+        public static int LevelOf(DXEntity e) => e == null ? 1 : LevelOf(OwnerOf(e), KindOf(e));
+
+        /// <summary>Kinds with a level (read back from a sidecar file included).</summary>
+        public static int Count { get { lock (Gate) return Levels.Count + OldLevels.Count; } }
+
+        /// <summary>Settlement <paramref name="s"/>'s buildings of a kind, in ID order (finished ones: one being built has no supply yet).</summary>
+        public static List<Building> OfKind(int s, string kind)
+        {
+            var list = new List<Building>();
+            HashSet<DXEntity> all = DXGame.Current?.EntitiesOfTypeSet<Building>();
+            if (all == null) return list;
+            foreach (DXEntity e in all)
+                if (e is Building b && !b.Disposed && b.Team == ZXTeamType.Player && IsLevelable(b) && KindOf(b) == kind && OwnerOf(b) == s)
+                    list.Add(b);
+            list.Sort((a, b) => a.ID.CompareTo(b.ID));
+            return list;
+        }
+
+        /// <summary>The price of a kind's level L → L + 1: every one of its buildings' cost × L (at least the one's).</summary>
+        public static ZXResourcesCost KindCost(List<Building> group, Building one, int level) =>
+            Sum((group.Count > 0 ? group : new List<Building> { one }).Select(b => Cost(b, level)));
 
         public static bool IsHouse(DXEntity e)
         {
@@ -114,7 +156,7 @@ namespace TABMultiplayer.Settlements
             };
         }
 
-        private static string CostText(ZXResourcesCost c)
+        internal static string CostText(ZXResourcesCost c)
         {
             var parts = new List<string>();
             if (c.Gold > 0) parts.Add("금 " + c.Gold);
@@ -164,41 +206,72 @@ namespace TABMultiplayer.Settlements
             int own = Founding.SettlementOf(Net.Lockstep.LocalPlayer);
             void Tell(string text, Color color) { if (own == s) Message(text, color); }
             if (!Founding.Enabled || s <= 0) return;
+            if (DXGame.Current.GetEntityByID(buildingId) is CommandCenter cc && !cc.Disposed)
+            {
+                // On the own Command Center the order strengthens the settlement's walls.
+                if (Settlements.Active && Settlements.OwnerOf(cc) != s) { Log.Info("BuildingLevels: Command Center #" + buildingId + " is not settlement " + s + "'s"); return; }
+                WallLevels.Apply(s, seenLevel, c => Pay(s, c, "walls", Tell), Tell);
+                return;
+            }
+            if (DXGame.Current.GetEntityByID(buildingId) is HumanArmyUnit unit && !unit.Disposed)
+            {
+                // On an own soldier the order strengthens its kind of unit.
+                if (Settlements.Active && Settlements.OwnerOf(unit) != s) { Log.Info("BuildingLevels: unit #" + buildingId + " is not settlement " + s + "'s"); return; }
+                UnitLevels.Apply(s, unit, seenLevel, c => Pay(s, c, "units", Tell), Tell);
+                return;
+            }
             if (!(DXGame.Current.GetEntityByID(buildingId) is Building b) || b.Disposed || !IsLevelable(b)
                 || (Settlements.Active && Settlements.OwnerOf(b) != s))
             {
                 Log.Info("BuildingLevels: building #" + buildingId + " of settlement " + s + " cannot level up (gone, gives nothing, or not its own)");
                 return;
             }
-            if (b.GetComponent<CBuildable>() != null) { Tell("건설이나 업그레이드 중에는 레벨업할 수 없습니다.", Color.Orange); return; }
-            int level = LevelOf(b);
+            string kind = KindOf(b);
+            int level = LevelOf(s, kind);
             // Two clicks on the same level (the first order not back yet) level up once.
-            if (level != seenLevel) { Log.Info("BuildingLevels: building #" + buildingId + " is at level " + level + " already (order for " + seenLevel + ")"); return; }
-            ZXResourcesCost cost = Cost(b, level);
+            if (level != seenLevel) { Log.Info("BuildingLevels: settlement " + s + "'s " + kind + " is at level " + level + " already (order for " + seenLevel + ")"); return; }
+            List<Building> group = OfKind(s, kind);
+            ZXResourcesCost cost = KindCost(group, b, level);
+            if (!Pay(s, cost, kind, Tell)) return;
+            lock (Gate) Levels[Key(s, kind)] = level + 1;
+            int backContext = Settlements.Active ? Settlements.Swap(s) : 0;
+            int backEconomy = Settlements.Active ? Economy.Loaded : 0;
+            try { foreach (Building one in group) one.UpdateResources(); }
+            finally
+            {
+                if (Settlements.Active) { Settlements.Swap(backContext); Economy.Ensure(backEconomy); }
+            }
+            string effect = string.Join(", ", group.Take(1).Select(SupplyText));
+            Log.Info("BuildingLevels: settlement " + s + "'s " + kind + " (" + group.Count + " building(s)) level " + level + " -> " + (level + 1)
+                     + " for " + CostText(cost) + " at tick " + DeterministicClock.Ticks + ": each " + effect);
+            Tell(KindName(b) + " " + group.Count + "개 레벨 " + (level + 1) + ": 하나당 " + effect, Color.YellowGreen);
+        }
+
+        /// <summary>A kind's name for the player.</summary>
+        public static string KindName(DXEntity e) => IsHouse(e) ? "집" : (e as ZXEntity)?.get_Params()?.Name ?? e?.Template?.Name ?? "건물";
+
+        /// <summary>Settlement <paramref name="s"/> pays <paramref name="cost"/> from its own stock (false: it cannot).</summary>
+        private static bool Pay(int s, ZXResourcesCost cost, string what, Action<string, Color> tell)
+        {
             int backContext = Settlements.Active ? Settlements.Swap(s) : 0;
             int backEconomy = Settlements.Active ? Economy.Loaded : 0;
             try
             {
                 ZXLevelState st = ZXLevelState.get_Current();
-                if (st == null) return;
+                if (st == null) return false;
                 if (!st.CanPayResources(cost))
                 {
-                    Log.Info("BuildingLevels: settlement " + s + " cannot pay " + CostText(cost) + " for building #" + buildingId);
-                    Tell("자원이 부족합니다: " + CostText(cost), Color.Orange);
-                    return;
+                    Log.Info("BuildingLevels: settlement " + s + " cannot pay " + CostText(cost) + " for " + what);
+                    tell("자원이 부족합니다: " + CostText(cost), Color.Orange);
+                    return false;
                 }
                 st.PayResources(cost);
-                lock (Gate) Levels[b.ID] = level + 1;
-                b.UpdateResources();
+                return true;
             }
             finally
             {
                 if (Settlements.Active) { Settlements.Swap(backContext); Economy.Ensure(backEconomy); }
             }
-            string supply = SupplyText(b);
-            Log.Info("BuildingLevels: settlement " + s + "'s " + b.Template?.Name + " #" + buildingId + " level " + level + " -> " + (level + 1)
-                     + " for " + CostText(cost) + " at tick " + DeterministicClock.Ticks + ": " + supply);
-            Tell("레벨 " + (level + 1) + ": " + supply, Color.YellowGreen);
         }
 
         private static void Message(string text, Color color)
@@ -271,34 +344,20 @@ namespace TABMultiplayer.Settlements
             private static void Postfix(ZXLevelState __instance, bool __runOriginal)
             {
                 if (!__runOriginal || !Founding.Enabled) return;
+                lock (Gate) if (Levels.Count == 0) return;
+                HashSet<DXEntity> all = DXGame.Current?.EntitiesOfTypeSet<Building>();
+                if (all == null) return;
                 long extra = 0;
-                lock (Gate)
+                foreach (DXEntity e in all)
                 {
-                    if (Levels.Count == 0) return;
-                    foreach (var kv in Levels)
-                    {
-                        if (kv.Value <= 1 || !(DXGame.Current.GetEntityByID(kv.Key) is Building b) || b.Disposed || b.Team != ZXTeamType.Player
-                            || b.DisabledManually || b.Infected || !b.CanSupplyResources) continue;
-                        int storage = b.get_Params()?.ResourcesStorage ?? 0;
-                        if (storage > 0) extra += Scale(storage, kv.Value) - storage;
-                    }
+                    // The settlement being counted: its buildings are the Player team's now.
+                    if (!(e is Building b) || b.Disposed || b.Team != ZXTeamType.Player || b.DisabledManually || b.Infected || !b.CanSupplyResources) continue;
+                    int storage = b.get_Params()?.ResourcesStorage ?? 0;
+                    if (storage <= 0) continue;
+                    int level = LevelOf(b);
+                    if (level > 1) extra += Scale(storage, level) - storage;
                 }
                 if (extra > 0) __instance._TotalResourcesStorage = (int)Math.Min(int.MaxValue, __instance._TotalResourcesStorage + extra);
-            }
-        }
-
-        /// <summary>The game's upgrades (tent → wooden house, quarry → advanced quarry, ...) keep the level (simulation, before the new building is added).</summary>
-        [HarmonyPatch(typeof(ZXEntity), nameof(ZXEntity.OnUpgradedTo))]
-        private static class UpgradePatch
-        {
-            [HarmonyPostfix]
-            private static void Postfix(ZXEntity __instance, ZXEntity entity)
-            {
-                if (entity == null || !IsLevelable(__instance) || !IsLevelable(entity)) return;
-                int level = LevelOf(__instance);
-                if (level <= 1) return;
-                lock (Gate) Levels[entity.ID] = level;
-                Log.Info("BuildingLevels: " + __instance.Template?.Name + " #" + __instance.ID + " -> " + entity.Template?.Name + " #" + entity.ID + " keeps level " + level);
             }
         }
 
@@ -307,29 +366,165 @@ namespace TABMultiplayer.Settlements
         public static void WriteSidecar(StringBuilder sb)
         {
             lock (Gate)
-                foreach (var kv in Levels.OrderBy(k => k.Key))
+            {
+                foreach (var kv in Levels.OrderBy(k => k.Key, StringComparer.Ordinal))
                 {
-                    DXEntity e = DXGame.Current?.GetEntityByID(kv.Key);
-                    if (e == null || e.Disposed || kv.Value <= 1) continue;
-                    sb.Append("hlevel ").Append(kv.Key.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(kv.Value).AppendLine();
+                    if (kv.Value <= 1) continue;
+                    string[] sk = kv.Key.Split('|');
+                    sb.Append("blevel ").Append(sk[0]).Append(' ').Append(sk[1]).Append(' ').Append(kv.Value.ToString(CultureInfo.InvariantCulture)).AppendLine();
                 }
+                foreach (var kv in OldLevels) // not resolved yet (saved again before the first tick)
+                    sb.Append("hlevel ").Append(kv.Key.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(kv.Value.ToString(CultureInfo.InvariantCulture)).AppendLine();
+            }
+            WallLevels.WriteSidecar(sb);
+            UnitLevels.WriteSidecar(sb);
         }
+
+        /// <summary>A sidecar line of the levels: "blevel" (a kind of building), "hlevel" (one building, older saves), "wlevel" (walls), "ulevel" (a kind of unit).</summary>
+        public static bool IsSidecarLine(string key) => key == "blevel" || key == "hlevel" || key == "wlevel" || key == "ulevel";
 
         public static void ReadSidecarLine(string[] f)
         {
-            if (f.Length != 3) return;
+            if (f.Length == 0) return;
+            if (f[0] == "wlevel") { WallLevels.ReadSidecarLine(f); return; }
+            if (f[0] == "ulevel") { UnitLevels.ReadSidecarLine(f); return; }
+            if (f[0] == "blevel" && f.Length == 4)
+            {
+                if (!int.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int s) || s <= 0) return;
+                if (!int.TryParse(f[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int l)) return;
+                lock (Gate) Levels[Key(s, f[2])] = Math.Max(1, l);
+                return;
+            }
+            if (f[0] != "hlevel" || f.Length != 3) return;
             if (!ulong.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong id)) return;
             if (!int.TryParse(f[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int level)) return;
-            lock (Gate) Levels[id] = Math.Max(1, level);
+            lock (Gate) OldLevels.Add(new KeyValuePair<ulong, int>(id, Math.Max(1, level)));
+        }
+
+        /// <summary>
+        /// An older save's per-building levels (first logic tick, every PC, the same sidecar): each kind takes the highest
+        /// level one of its buildings had.
+        /// </summary>
+        private static void ResolveOldLevels()
+        {
+            List<KeyValuePair<ulong, int>> old;
+            lock (Gate) { if (OldLevels.Count == 0) return; old = OldLevels.OrderBy(o => o.Key).ToList(); OldLevels.Clear(); }
+            int n = 0;
+            foreach (var o in old)
+            {
+                if (!(DXGame.Current.GetEntityByID(o.Key) is Building b) || b.Disposed || !IsLevelable(b)) continue;
+                string key = Key(OwnerOf(b), KindOf(b));
+                lock (Gate) if (!Levels.TryGetValue(key, out int have) || have < o.Value) Levels[key] = o.Value;
+                n++;
+            }
+            Log.Info("BuildingLevels: " + n + " of " + old.Count + " per-building level(s) of an older save now count for their kind");
         }
 
         // ---------------- the button (UI only) ----------------
 
         private static ZXButtonScreen _button;
         private static DXObject _parent;
-        private static ulong _shownFor;
-        private static int _shownLevel;
-        private static int _frame;
+        private static string _shownKey = "";
+        private static int _frame, _buttonLogs;
+
+        /// <summary>
+        /// What one level more gives, for the button: "일꾼 3→4, 금 12→16" (sums over <paramref name="group"/>). Each
+        /// level multiplies by Factor(level), so the next level's number is this one's × Factor(L + 1) / Factor(L).
+        /// </summary>
+        private static string EffectText(List<Building> group)
+        {
+            var now = new Dictionary<string, long>();
+            var next = new Dictionary<string, long>();
+            var order = new List<string>();
+            void Add(string name, int v, int level, bool exact = false, int baseValue = 0)
+            {
+                if (v <= 0 && !(exact && baseValue > 0)) return;
+                if (!now.ContainsKey(name)) { now[name] = 0; next[name] = 0; order.Add(name); }
+                now[name] += exact ? Scale(baseValue, level) : v;
+                next[name] += exact ? Scale(baseValue, level + 1) : (long)Math.Round(v * Factor(level + 1) / Factor(level));
+            }
+            foreach (Building b in group)
+            {
+                int l = LevelOf(b);
+                Add("일꾼", b.TotalWorkersSupply, l);
+                Add("금", b.TotalGoldSupply, l);
+                Add("식량", b.TotalFoodSupply, l);
+                Add("에너지", b.TotalEnergySupply, l);
+                Add("나무", b.TotalWoodSupply, l);
+                Add("돌", b.TotalStoneSupply, l);
+                Add("철", b.TotalIronSupply, l);
+                Add("석유", b.TotalOilSupply, l);
+                Add("저장", 0, l, exact: true, baseValue: b.get_Params()?.ResourcesStorage ?? 0);
+                if (IsHouse(b)) Add("식량 소비", b.TotalFoodNeeded, l);
+            }
+            return string.Join(", ", order.Select(k => k + " " + now[k] + "→" + next[k]));
+        }
+
+        private static ZXResourcesCost Sum(IEnumerable<ZXResourcesCost> costs)
+        {
+            var t = new ZXResourcesCost();
+            foreach (ZXResourcesCost c in costs)
+            {
+                t.Gold = (int)Math.Min(int.MaxValue, (long)t.Gold + c.Gold);
+                t.Wood = (int)Math.Min(int.MaxValue, (long)t.Wood + c.Wood);
+                t.Stone = (int)Math.Min(int.MaxValue, (long)t.Stone + c.Stone);
+                t.Iron = (int)Math.Min(int.MaxValue, (long)t.Iron + c.Iron);
+                t.Oil = (int)Math.Min(int.MaxValue, (long)t.Oil + c.Oil);
+            }
+            return t;
+        }
+
+        /// <summary>The local player's selected buildings (UI only).</summary>
+        private static List<Building> SelectedBuildings()
+        {
+            var list = new List<Building>();
+            HashSet<CSelectable> set = CSelectable.AllSelected.GetObjectLocked();
+            try { foreach (CSelectable c in set) if (c?.Entity is Building b && !b.Disposed) list.Add(b); }
+            finally { CSelectable.AllSelected.ReleaseObjectLocked(); }
+            list.Sort((a, b) => a.ID.CompareTo(b.ID));
+            return list;
+        }
+
+        /// <summary>The text of the button (and the orders it sends), for the selection; null: no button.</summary>
+        private static string ButtonFor(int own, out List<KeyValuePair<ulong, int>> orders, out string key)
+        {
+            orders = new List<KeyValuePair<ulong, int>>();
+            key = "";
+            if (!Founding.Founded(own)) return null; // the starting unit shows "본부 건설" there; no upgrades before a Command Center
+            bool Mine(Building b) => (!Settlements.Active || Settlements.OwnerOf(b) == own) && b.GetComponent<CBuildable>() == null;
+            if (CSelectable.get_CurrentEntitySelected() is HumanArmyUnit unit && !unit.Disposed && unit.Team == ZXTeamType.Player
+                && (!Settlements.Active || Settlements.OwnerOf(unit) == own))
+            {
+                // A soldier: its kind of unit, for the whole settlement.
+                string uk = UnitLevels.KindOf(unit);
+                int ul = UnitLevels.LevelOf(own, uk);
+                orders.Add(new KeyValuePair<ulong, int>(unit.ID, ul));
+                return UnitLevels.KindName(unit) + " 강화 " + ul + " → " + (ul + 1) + " (모든 " + UnitLevels.KindName(unit) + ", " + CostText(UnitLevels.Cost(unit, ul)) + ") · 공격력 "
+                       + UnitLevels.AttackPercent(uk, ul) + "% → " + UnitLevels.AttackPercent(uk, ul + 1) + "%, 체력 "
+                       + UnitLevels.LifePercent(uk, ul) + "% → " + UnitLevels.LifePercent(uk, ul + 1) + "%";
+            }
+            Building first = CSelectable.get_CurrentEntitySelected() as Building;
+            List<Building> selected = SelectedBuildings();
+            if (first == null || first.Disposed) first = selected.FirstOrDefault();
+            if (first == null || !Mine(first)) return null;
+            if (first is CommandCenter)
+            {
+                int wl = WallLevels.LevelOf(own);
+                orders.Add(new KeyValuePair<ulong, int>(first.ID, wl));
+                key = "walls " + wl;
+                return "벽 강화 " + wl + " → " + (wl + 1) + "단계 (" + CostText(WallLevels.Cost(wl)) + ") · 벽·성문 내구도와 수리 속도 "
+                       + WallLevels.Percent(wl) + "% → " + WallLevels.Percent(wl + 1) + "%";
+            }
+            if (!IsLevelable(first)) return null;
+            // The level belongs to the kind: every own building of it levels up together.
+            string kind = KindOf(first);
+            int lv = LevelOf(own, kind);
+            List<Building> group = OfKind(own, kind);
+            orders.Add(new KeyValuePair<ulong, int>(first.ID, lv));
+            string effect = EffectText(group.Where(b => b.GetComponent<CBuildable>() == null).ToList());
+            return KindName(first) + " 레벨업 " + lv + " → " + (lv + 1) + " (" + group.Count + "개 모두, " + CostText(KindCost(group, first, lv)) + ")"
+                   + (effect.Length > 0 ? " · " + effect : "");
+        }
 
         [HarmonyPatch(typeof(DXGame), "SetCamera")]
         private static class ButtonPatch
@@ -350,32 +545,29 @@ namespace TABMultiplayer.Settlements
             ZXSystem_GameLevel level = ZXSystem_GameLevel.get_Current();
             DXObject gui = level?._OGUI;
             int own = Founding.SettlementOf(Net.Lockstep.LocalPlayer);
-            Building building = null;
-            if (gui != null && DeterminismTest.LevelReady && own > 0 && !Defeat.HasFallen(own)
-                && CSelectable.get_CurrentEntitySelected() is Building b && !b.Disposed && IsLevelable(b)
-                && (!Settlements.Active || Settlements.OwnerOf(b) == own) && b.GetComponent<CBuildable>() == null)
-                building = b;
-            ulong show = building?.ID ?? 0;
-            int lv = building == null ? 0 : LevelOf(building);
-            if (show == _shownFor && lv == _shownLevel && (show == 0 || ReferenceEquals(_parent, gui))) return;
+            string text = null, key = "";
+            List<KeyValuePair<ulong, int>> orders = null;
+            if (gui != null && DeterminismTest.LevelReady && own > 0 && !Defeat.HasFallen(own))
+                text = ButtonFor(own, out orders, out key);
+            key = text ?? ""; // a new text (other numbers, other selection) makes a new button
+            if (key == _shownKey && (key.Length == 0 || ReferenceEquals(_parent, gui))) return;
             Remove();
-            _shownFor = show;
-            _shownLevel = lv;
-            if (show == 0) return;
+            _shownKey = key;
+            if (text == null) return;
             float unitSize = DXScene.ScreenVirtualUnit;
-            string text = (IsHouse(building) ? "집 레벨업 " : "레벨업 ") + lv + " → " + (lv + 1) + " (" + CostText(Cost(building, lv)) + ")";
             _button = new ZXButtonScreen(text)
             {
                 TextRenderer = TextTemplates.Interface.get_ButtonGreen(),
                 Height = unitSize * 24f,
-                Width = unitSize * 260f,
+                Width = unitSize * Math.Max(260f, Math.Min(900f, 8.5f * text.Length + 30f)),
             };
             _button.Update();
             _button.Location = new PointF(gui.Width * 0.5f - _button.Width / 2f, gui.Height - unitSize * 250f);
-            ulong id = show;
+            if (_buttonLogs++ < 30) Log.Info("BuildingLevels: button \"" + text + "\"");
+            List<KeyValuePair<ulong, int>> send = orders;
             _button.Activated += _ =>
             {
-                try { Submit(id, lv); }
+                try { foreach (var o in send) Submit(o.Key, o.Value); }
                 catch (Exception ex) { Log.Error("BuildingLevels: sending the order failed", ex); }
             };
             gui.AddObject(_button);
@@ -387,17 +579,20 @@ namespace TABMultiplayer.Settlements
             try { _button?.RemoveFromParent(); } catch { }
             _button = null;
             _parent = null;
-            _shownFor = 0;
-            _shownLevel = 0;
+            _shownKey = "";
         }
 
         // ---------------- test (TestHouseUpgradeAtTick) ----------------
 
         /// <summary>The second player's (orders and new entities keep their owner); a game of one: the only one.</summary>
         private static int TestSettlement => Settlements.Active ? 2 : 1;
-        private static Structure _test;
+        private static Structure _test, _testTwin;
         private static readonly List<Structure> _testOthers = new List<Structure>();
-        private static readonly Dictionary<ulong, int> _testSubmitted = new Dictionary<ulong, int>();
+        private static readonly Dictionary<string, int> _testSubmitted = new Dictionary<string, int>();
+        private static HumanArmyUnit _testUnit;
+        private static int _testUnitSent;
+        private static Structure _testDoorWall;
+        private static bool _testDoorShown;
         private static long _testSubmittedAt;
 
         /// <summary>
@@ -407,6 +602,7 @@ namespace TABMultiplayer.Settlements
         /// </summary>
         public static void OnTickEnd(long tick, long at)
         {
+            ResolveOldLevels(); // an older save's lines, once (nothing to do afterwards)
             if (at <= 0 || tick < at) return;
             long t = tick - at;
             if (t == 0) Place();
@@ -415,6 +611,82 @@ namespace TABMultiplayer.Settlements
             if (t % 30 == 0 && t <= 450) Report("t+" + t);
             if (t == 300) StartUpgrade();
             if (t == 310) { CBuildable b = Current().GetComponent<CBuildable>(); if (b != null) b.BuildingFactor = 0.99f; }
+            if (t == 600) { WallTest(); UnitTest(); }
+            if (t > 600 && t <= 900 && t % 60 == 0) WallReport("t+" + t);
+        }
+
+        /// <summary>The test raises its settlement's walls to this level (level 3 costs more wood than a 50 storage holds).</summary>
+        private const int TestWallLevel = 2;
+        private static Structure _testWall;
+        private static CommandCenter _testCc;
+        private static int _testWallSent;
+        private static int _testWallLife;
+
+        /// <summary>
+        /// Test (t+600): the test settlement's walls are at <see cref="TestWallLevel"/> by now (TestSend). A blow of 100
+        /// must take 100 / 1.5 = 67; a zombie next to the wall must not stop a repair; the repair then runs 1.5 times the
+        /// game's speed (WallReport).
+        /// </summary>
+        /// <summary>The test wall, or what stands on its cell now (the game may swap a wall for another piece).</summary>
+        private static Structure TestWallNow()
+        {
+            if (_testWall == null || !_testWall.Disposed) return _testWall;
+            Point cell = _testWall.Cell;
+            Structure now = DXGame.Current.EntitiesOfType(typeof(Structure)).OfType<Structure>()
+                .Where(s => !s.Disposed && s.CellArea.Contains(cell)).OrderBy(s => s.ID).FirstOrDefault();
+            Log.Info("WallLevels test: the wall #" + _testWall.ID + " at " + cell + " is gone; there now: " + (now == null ? "nothing" : now.Template?.Name + " #" + now.ID + ", a wall " + WallLevels.IsWall(now)));
+            if (now != null) _testWall = now;
+            return now;
+        }
+
+        private static void WallTest()
+        {
+            Structure w = TestWallNow();
+            if (w == null || w.Disposed || !(w.get_CLife() is CLife life)) { Log.Info("WallLevels test: no wall"); return; }
+            int s = TestSettlement, level = WallLevels.LevelOf(s), pct = WallLevels.WallPercent(w);
+            int before = life.Life;
+            life.AddDamage(100, false, ZXDamageType.None);
+            life.Entity_EventOnUpdate(); // the blow lands now (CLife applies its offset in its update)
+            int took = before - life.Life;
+            Log.Info("WallLevels test: settlement " + s + " walls level " + level + " (" + pct + "%): a blow of 100 took " + took + " (expected " + (100 * 100 + pct / 2) / pct + ")"
+                     + "; zombies today " + WallLevels.ZombiePercent() + "% (day " + (ZXLevelState.get_Current()?.ColonyDays ?? 0) + ")");
+            life.AddDamage(life.Life / 2 * pct / 100, false, ZXDamageType.None);
+            life.Entity_EventOnUpdate();
+            // A zombie right next to it.
+            Point cell = w.CellArea.GetAdjacentCells().FirstOrDefault(c => DXWorldGrid.EntitiesAtCell(c.X, c.Y, uint.MaxValue).Count == 0);
+            if (EntityTemplates.Zombies.get_ZombieWeakA().CreateInstance() is Zombie z && cell != Point.Empty)
+            {
+                z.Cell = cell;
+                z.AddToScene();
+                Log.Info("WallLevels test: zombie #" + z.ID + " at " + cell + " next to the wall at " + w.Cell);
+            }
+            Repair repair = w.get_CCommandable()?.AvailableCommands?.OfType<Repair>().FirstOrDefault();
+            if (repair == null) { Log.Info("WallLevels test: the wall has no repair command"); return; }
+            int back = Settlements.Active ? Settlements.Swap(s) : 0;
+            int backEconomy = Settlements.Active ? Economy.Loaded : 0;
+            try
+            {
+                ZXLevelState st = ZXLevelState.get_Current(); // the level-ups spent the stock: enough for the repair
+                st.Gold += 1000; st.Wood += 50; st.Stone += 50; st.Iron += 50;
+                bool near = w.HasNearEnemies, enabled = repair.IsEnabledFor((ZXEntity)w);
+                Log.Info("WallLevels test: wall life " + life.Life + "/" + w.get_Params().Life + ", enemies near " + near + ", repair allowed " + enabled
+                         + (enabled ? "" : " (" + repair.MessageReasonNotEnabled + ")") + "; the game repairs " + Math.Max(1, w.get_Params().Life / Math.Max(1, w.get_Params().BuildingTime))
+                         + " a second, at this level " + Math.Max(1, w.get_Params().Life / Math.Max(1, w.get_Params().BuildingTime)) * pct / 100);
+                if (enabled) repair.Execute((ZXEntity)w, default(ZXCommandTarget));
+            }
+            finally { if (Settlements.Active) { Settlements.Swap(back); Economy.Ensure(backEconomy); } }
+            _testWallLife = life.Life;
+        }
+
+        private static void WallReport(string when)
+        {
+            Structure w = TestWallNow();
+            if (w == null || w.Disposed || !(w.get_CLife() is CLife life)) { Log.Info("WallLevels test " + when + ": no wall"); return; }
+            if (_testDoorWall != null && !_testDoorWall.Disposed && when == "t+720")
+                Log.Info("EntranceWallMeters test " + when + ": entrance wall #" + _testDoorWall.ID + " life bar shown " + (_testDoorWall.get_CLife()?._OLifeMeter is var m && m != null && !m.Suppressed)
+                         + ", under the mouse " + ReferenceEquals(ZXSystem_GameLevel.get_Current()?.MouseEntity, _testDoorWall) + "; the other test wall's " + (_testWall?.get_CLife()?._OLifeMeter is var m2 && m2 != null && !m2.Suppressed));
+            Log.Info("WallLevels test " + when + ": wall life " + life.Life + "/" + w.get_Params().Life + " (+" + (life.Life - _testWallLife) + " since t+600), repairing "
+                     + (w is Structure st && st.IsBeingRepaired) + ", walls level " + WallLevels.LevelOf(TestSettlement));
         }
 
         private static void Place()
@@ -455,7 +727,7 @@ namespace TABMultiplayer.Settlements
                     return true;
                 }
                 // Score: the sawmill where the most wood comes in; the others nearest the Command Center.
-                Structure Put(DXEntityTemplate template, Func<Structure, int> score)
+                Structure Put(DXEntityTemplate template, Func<Structure, int> score, bool gameCheck = true)
                 {
                     var s = template.CreateInstance() as Structure;
                     Point best = Point.Empty;
@@ -465,7 +737,7 @@ namespace TABMultiplayer.Settlements
                         {
                             if (x < 0 || y < 0) continue;
                             s.Cell = new Point(x, y);
-                            if (!InRoom(s) || !s.CanBeBuiltAtCell(x, y) || !Clear(s)) continue;
+                            if (!InRoom(s) || (gameCheck && !s.CanBeBuiltAtCell(x, y)) || !Clear(s)) continue;
                             int sc = score(s);
                             if (sc > bestScore) { bestScore = sc; best = new Point(x, y); }
                         }
@@ -488,6 +760,33 @@ namespace TABMultiplayer.Settlements
                 Structure store = Put(EntityTemplates.Buildings.get_WareHouse(), Near);
                 if (store != null) _testOthers.Add(store);
                 _test = Put(EntityTemplates.Buildings.get_TentHouse(), Near);
+                _testTwin = Put(EntityTemplates.Buildings.get_TentHouse(), Near); // levels with _test: two selected tents, one click
+                _testWall =Put(EntityTemplates.Buildings.get_WallStone(), Near, gameCheck: false);
+                Log.Info("WallLevels test: " + (_testWall == null ? "no wall placed" : "wall #" + _testWall.ID + " (" + _testWall.GetType().Name + ") at " + _testWall.Cell + ", a wall " + WallLevels.IsWall(_testWall)
+                                                + ", life " + (_testWall.get_CLife()?.Life.ToString() ?? "none")));
+                _testCc = cc;
+                // A wall at an entrance: its life bar always shows (EntranceWallMeters).
+                Point door = Founding.EntranceCellsOf(cc.Cell).Where(c => DXWorldGrid.EntitiesAtCell(c.X, c.Y, uint.MaxValue).Count == 0)
+                    .OrderBy(c => Math.Abs(c.X - cc.Cell.X) + Math.Abs(c.Y - cc.Cell.Y)).ThenBy(c => c.X).ThenBy(c => c.Y).FirstOrDefault();
+                if (door != Point.Empty && EntityTemplates.Buildings.get_WallStone().CreateInstance() is Structure dw)
+                {
+                    dw.Cell = door;
+                    dw.AddToScene();
+                    _testDoorWall = dw;
+                }
+                Log.Info("EntranceWallMeters test: " + (_testDoorWall == null ? "no wall placed" : "wall #" + _testDoorWall.ID + " at " + _testDoorWall.Cell + ", near an entrance " + Founding.NearEntrance(_testDoorWall.Cell))
+                         + "; the other test wall near an entrance " + (_testWall != null && Founding.NearEntrance(_testWall.Cell)));
+                // A ranger of the test settlement, next to the Command Center (unit strengthening).
+                Point free = cc.CellArea.GetAdjacentCells().Where(c => DXWorldGrid.EntitiesAtCell(c.X, c.Y, uint.MaxValue).Count == 0)
+                    .OrderBy(c => c.Y).ThenBy(c => c.X).FirstOrDefault();
+                if (free != Point.Empty && EntityTemplates.Units.get_Ranger().CreateInstance() is HumanArmyUnit ranger)
+                {
+                    ranger.Cell = free;
+                    ranger.AddToScene();
+                    _testUnit = ranger;
+                    Log.Info("UnitLevels test: ranger #" + ranger.ID + " at " + free + ", owner " + OwnerOf(ranger) + ", cost of level 1 -> 2: " + CostText(UnitLevels.Cost(ranger, 1)));
+                }
+                else Log.Info("UnitLevels test: no ranger placed");
                 ZXLevelState st = ZXLevelState.get_Current();
                 st.UpdateResourcesStats(); // the warehouse's storage, before the stock that fills it
                 st.Wood += 5000; st.Stone += 5000; st.Iron += 5000; st.Gold += 50000;
@@ -510,13 +809,17 @@ namespace TABMultiplayer.Settlements
         private static void ReportAll(string when)
         {
             var parts = new List<string>();
-            lock (Gate)
-                foreach (var kv in Levels.OrderBy(k => k.Key))
-                {
-                    if (kv.Value <= 1 || !(DXGame.Current.GetEntityByID(kv.Key) is Building b) || b.Disposed) continue;
-                    parts.Add(b.Template?.Name + " #" + b.ID + " level " + kv.Value + ": " + SupplyText(b));
-                }
-            Log.Info("BuildingLevels test " + when + ": " + parts.Count + " building(s) above level 1" + (parts.Count > 0 ? ": " + string.Join("; ", parts) : ""));
+            List<KeyValuePair<string, int>> levels;
+            lock (Gate) levels = Levels.OrderBy(k => k.Key, StringComparer.Ordinal).ToList();
+            foreach (var kv in levels)
+            {
+                if (kv.Value <= 1) continue;
+                string[] sk = kv.Key.Split('|');
+                List<Building> group = OfKind(int.Parse(sk[0], CultureInfo.InvariantCulture), sk[1]);
+                parts.Add("settlement " + sk[0] + " " + sk[1] + " level " + kv.Value + " (" + group.Count + " building(s)" + (group.Count > 0 ? ", each " + SupplyText(group[0]) : "") + ")");
+            }
+            Log.Info("BuildingLevels test " + when + ": " + parts.Count + " kind(s) above level 1" + (parts.Count > 0 ? ": " + string.Join("; ", parts) : "")
+                     + "; walls " + WallLevels.Count + ", unit kinds " + UnitLevels.Count);
         }
 
         private static void Report(string when)
@@ -562,20 +865,69 @@ namespace TABMultiplayer.Settlements
             {
                 CSelectable.UnSelectAll();
                 _test.get_CSelectable().Selected = true;
+                if (_testTwin != null && !_testTwin.Disposed && _testTwin.get_CSelectable() != null) _testTwin.get_CSelectable().Selected = true; // "집 레벨업 2개 ..."
                 try { ZXSystem_GameLevel.get_Current()?.CenterCameraAtCell(_test.Cell, 30); } catch { }
             }
+            // Once the levels are done, the camera on the entrance wall (its life bar shows without the mouse).
+            if (!_testDoorShown && _testDoorWall != null && !_testDoorWall.Disposed && _testSubmitted.Count > 0 && DeterministicClock.Ticks > _testSubmittedAt + 150)
+            {
+                _testDoorShown = true;
+                CSelectable.UnSelectAll();
+                try { ZXSystem_GameLevel.get_Current()?.CenterCameraAtCell(_testDoorWall.Cell, 30); } catch { }
+            }
             if (DeterministicClock.Ticks < _testSubmittedAt + 30) return;
+            // The walls first (on the Command Center, to TestWallLevel), before the buildings spend the gold.
+            int walls = WallLevels.LevelOf(TestSettlement);
+            if (_testCc != null && !_testCc.Disposed && walls < TestWallLevel && _testWallSent < walls)
+            {
+                _testWallSent = walls;
+                _testSubmittedAt = DeterministicClock.Ticks;
+                Submit(_testCc.ID, walls);
+                return;
+            }
+            // The ranger's kind to level 2 (one order on the soldier).
+            if (_testUnit != null && !_testUnit.Disposed && _testUnitSent == 0)
+            {
+                _testUnitSent = 1;
+                _testSubmittedAt = DeterministicClock.Ticks;
+                Submit(_testUnit.ID, UnitLevels.LevelOf(TestSettlement, UnitLevels.KindOf(_testUnit)));
+                return;
+            }
             foreach (Structure h in new[] { _test }.Concat(_testOthers))
             {
                 if (h == null || h.Disposed) continue;
+                string kind = KindOf(h);
                 int level = LevelOf(h);
-                _testSubmitted.TryGetValue(h.ID, out int sent);
+                _testSubmitted.TryGetValue(kind, out int sent);
                 if (level >= TestLevel || sent >= level) continue;
-                _testSubmitted[h.ID] = level;
+                _testSubmitted[kind] = level;
                 _testSubmittedAt = DeterministicClock.Ticks;
                 Submit(h.ID, level);
                 if (level == 2 && h == _test) Submit(h.ID, level); // a double click: still one level
+                // The other tent's order for the same level (another window's click): the kind is past it, no second payment.
+                if (h == _test && _testTwin != null && !_testTwin.Disposed) Submit(_testTwin.ID, level);
             }
+        }
+
+        /// <summary>
+        /// Test (t+600): the ranger's kind is at level 2 (125%): a blow of 100 takes 80, and the ranger's attacks carry
+        /// 1.25 times their damage; the twin tent shares the tents' level.
+        /// </summary>
+        private static void UnitTest()
+        {
+            if (_testTwin != null && _test != null)
+                Log.Info("BuildingLevels test: tents share the level: #" + _test.ID + " level " + LevelOf(Current()) + ", #" + _testTwin.ID + " level " + LevelOf(_testTwin));
+            HumanArmyUnit u = _testUnit;
+            if (u == null || u.Disposed || !(u.get_CLife() is CLife life)) { Log.Info("UnitLevels test: no ranger"); return; }
+            int pct = UnitLevels.LifePercentOf(u);
+            UnitLevels.TestWatch = u.ID; // its shots at the wall test's zombie are logged (UnitLevels.AttackPatch)
+            string shot = "its shots: see \"UnitLevels test: attack\"";
+            int before = life.Life; // a ranger has about 60 life: a blow of 40
+            life.AddDamage(40, false, ZXDamageType.None);
+            life.Entity_EventOnUpdate();
+            Log.Info("UnitLevels test: settlement " + TestSettlement + "'s " + UnitLevels.KindOf(u) + " level " + UnitLevels.LevelOf(TestSettlement, UnitLevels.KindOf(u)) + " (" + pct + "%): a blow of 40 took "
+                     + (before - life.Life) + " of " + before + " (expected " + (pct > 100 ? (40 * 100 + pct / 2) / pct : 40) + "); " + shot + "; units of other settlements "
+                     + string.Join(", ", Enumerable.Range(1, 2).Where(o => o != TestSettlement).Select(o => o + ": level " + UnitLevels.LevelOf(o, UnitLevels.KindOf(u)))));
         }
     }
 }

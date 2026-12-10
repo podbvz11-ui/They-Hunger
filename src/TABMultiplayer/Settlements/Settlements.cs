@@ -425,7 +425,7 @@ namespace TABMultiplayer.Settlements
                 else if (f[0] == "econ") Economy.ReadSidecarLine(f);
                 else if (f[0] == "research") Economy.ReadResearchLine(f);
                 else if (f[0] == "mayor" || f[0] == "mayorimg" || f[0] == "bonus") Economy.ReadMayorLine(f);
-                else if (f[0] == "hlevel") BuildingLevels.ReadSidecarLine(f);
+                else if (BuildingLevels.IsSidecarLine(f[0])) BuildingLevels.ReadSidecarLine(f);
                 else if (f[0] == "fallen" && f.Length == 2) Defeat.MarkFallen(int.Parse(f[1], CultureInfo.InvariantCulture));
                 else if (f[0] == "player" && f.Length >= 3 && int.TryParse(f[1], out int ps))
                 {
@@ -439,7 +439,7 @@ namespace TABMultiplayer.Settlements
                 }
             }
             _loadedSidecar = path;
-            Log.Info("Settlements: read " + owners + " owners, " + StartCells.Count + " starts and " + BuildingLevels.Count + " building levels from " + path);
+            Log.Info("Settlements: read " + owners + " owners, " + StartCells.Count + " starts and " + BuildingLevels.Count + " building levels, " + WallLevels.Count + " wall levels from " + path);
         }
 
         [HarmonyPatch(typeof(ZXGame), nameof(ZXGame.SaveGame))]
@@ -492,9 +492,9 @@ namespace TABMultiplayer.Settlements
                         foreach (string line in File.ReadAllLines(solo))
                         {
                             string[] f = line.Split(' ');
-                            if (f[0] == "hlevel") BuildingLevels.ReadSidecarLine(f);
+                            if (BuildingLevels.IsSidecarLine(f[0])) BuildingLevels.ReadSidecarLine(f);
                         }
-                        Log.Info("Settlements: read " + BuildingLevels.Count + " building levels (one player) from " + solo);
+                        Log.Info("Settlements: read " + BuildingLevels.Count + " building levels, " + WallLevels.Count + " wall levels (one player) from " + solo);
                     }
                     catch (Exception ex) { Log.Error("Settlements: could not read the sidecar file", ex); }
                     return;

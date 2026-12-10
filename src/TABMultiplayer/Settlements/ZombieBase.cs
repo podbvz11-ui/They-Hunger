@@ -50,37 +50,43 @@ namespace TABMultiplayer.Settlements
             public int StartH, RepeatH, Repetitions; // Repetitions 0: no end
             public string[] Zombies; // "ZombieWeakA( 1 )", as the game's events
             public float Growth, MaxGrowth;
-            public bool Horde; // announced: message, minimap skull, countdown
+            public Notice Notice;
 
-            public Wave(string name, int startH, int repeatH, float growth, float maxGrowth, bool horde, params string[] zombies)
+            public Wave(string name, int startH, int repeatH, float growth, float maxGrowth, Notice notice, params string[] zombies)
             {
-                Name = name; StartH = startH; RepeatH = repeatH; Growth = growth; MaxGrowth = maxGrowth; Horde = horde; Zombies = zombies;
+                Name = name; StartH = startH; RepeatH = repeatH; Growth = growth; MaxGrowth = maxGrowth; Notice = notice; Zombies = zombies;
             }
         }
+
+        /// <summary>How the players hear of a wave: not (a part that comes with an announced one), message and minimap skull, or also the countdown.</summary>
+        private enum Notice { Silent, Announced, Boss }
 
         private const int Day = 24;
 
         /// <summary>
-        /// Initial values (Claude, 2026-12-11, from the design's "2 + 0.5 x days a minute per player, stronger with the days,
-        /// a big group every 5 days"); balance comes with play tests. The steady stream starts on day 3, when the players
-        /// have walked to their strongholds.
-        /// Economy (2026-12-11): building levels have no end and a level costs the building's price times the level, so a
-        /// settlement's income grows about in step with the days. The waves therefore keep growing for about 100 days
-        /// (MaxGrowth) instead of stopping at day 40-60; the weak stream levels off early, the stronger kinds take over.
+        /// User 2026-12-11: a wave every 12 hours from day 5, a boss wave every 10 days, the game's many kinds of zombies,
+        /// and growth in both number and life. Numbers (Claude, first values, balance comes with play tests):
+        ///  - the wave: every 12 hours from day 5, announced (message and minimap skull 2 hours ahead). Stronger kinds join
+        ///    it on later days as silent parts at the same hours (day 10 soldiers and runners, 15 fat ones and harpies,
+        ///    20 venom, 35 a giant once a day);
+        ///  - the boss wave: every 10 days from day 10, with the countdown: a giant and its escort, from day 30 a mutant too;
+        ///  - number: each repetition adds Growth × the first count (12-hour parts: 1.5 %, about 3 % a day), up to MaxGrowth;
+        ///  - life: every zombie takes 3 % less damage per day from day 5 on (WallLevels.ZombiePercent), so day 30 is about
+        ///    1.75 × the number and 1.75 × the life of day 5.
+        /// Counts are per standing settlement (SwarmTargets.WaveScalePatch multiplies them), so every player meets a whole
+        /// wave and its own boss.
         /// </summary>
         private static readonly Wave[] Waves =
         {
-            // The steady stream, a few zombies every 6 hours, its kinds stronger with the days.
-            new Wave("Zombie base: weak", 3 * Day, 6, 0.03f, 2f, false, "ZombieWeakA( 1 )"),
-            new Wave("Zombie base: medium", 10 * Day, 6, 0.03f, 6f, false, "ZombieWorkerA( 1 )", "ZombieMediumA( 0-1 )"),
-            new Wave("Zombie base: strong", 20 * Day, 12, 0.04f, 8f, false, "ZombieDressedA( 1 )", "ZombieStrongA( 0-1 )", "ZombieHarpy( 0-1 )"),
-            new Wave("Zombie base: venom", 30 * Day, Day, 0.05f, 6f, false, "ZombieVenom( 1 )"),
-            new Wave("Zombie base: giant", 40 * Day, 10 * Day, 0.5f, 6f, false, "ZombieGiant( 1 )"),
-            // The hordes, every 5 days, announced.
-            new Wave("Zombie base: horde", 5 * Day, 5 * Day, 0.5f, 20f, true,
-                     "ZombieWeakA( 3 )", "ZombieWeakB( 3 )", "ZombieWorkerA( 2 )", "ZombieWorkerB( 2 )", "ZombieMediumA( 0-2 )"),
-            new Wave("Zombie base: big horde", 25 * Day, 10 * Day, 0.5f, 12f, true,
-                     "ZombieDressedA( 6 )", "ZombieMediumB( 6 )", "ZombieStrongA( 2 )", "ZombieHarpy( 2 )", "ZombieVenom( 1 )"),
+            new Wave("Zombie wave", 5 * Day, 12, 0.015f, 3f, Notice.Announced,
+                     "ZombieWeakA( 4 )", "ZombieWeakB( 3 )", "ZombieWeakC( 3 )", "ZombieWorkerA( 2 )", "ZombieWorkerB( 2 )"),
+            new Wave("Zombie wave: soldiers", 10 * Day, 12, 0.015f, 3f, Notice.Silent, "ZombieMediumA( 2 )", "ZombieMediumB( 2 )", "ZombieDressedA( 2 )"),
+            new Wave("Zombie wave: strong", 15 * Day, 12, 0.015f, 3f, Notice.Silent, "ZombieStrongA( 1-2 )", "ZombieHarpy( 1-2 )"),
+            new Wave("Zombie wave: venom", 20 * Day, 12, 0.015f, 3f, Notice.Silent, "ZombieVenom( 1-2 )", "ZombieHarpy( 1 )"),
+            new Wave("Zombie wave: giant", 35 * Day, Day, 0.02f, 2f, Notice.Silent, "ZombieGiant( 1 )"),
+            new Wave("Boss wave", 10 * Day, 10 * Day, 0.5f, 10f, Notice.Boss,
+                     "ZombieGiant( 1 )", "ZombieDressedA( 8 )", "ZombieMediumB( 8 )", "ZombieStrongA( 3 )", "ZombieHarpy( 3 )", "ZombieVenom( 0-2 )"),
+            new Wave("Boss wave: mutant", 30 * Day, 10 * Day, 0.5f, 5f, Notice.Silent, "ZombieMutant( 1 )"),
         };
 
         /// <summary>
@@ -107,11 +113,12 @@ namespace TABMultiplayer.Settlements
                 ev.FactorUnitsNumberPerRepetition = w.Growth;
                 ev.MaxFactorUnitsNumberPerRepetition = w.MaxGrowth;
                 ev.MaxCellDispersionGeneration = 8;
-                ev.AutoNotifyPlayer = w.Horde;
-                ev.ShowMiniMapIndicator = w.Horde;
-                ev.ShowCountdown = w.Horde;
-                ev.ShowAsNextSwarm = w.Horde;
-                if (w.Horde) ev.TimeToNotifyInAdvance = "8h";
+                bool told = w.Notice != Notice.Silent;
+                ev.AutoNotifyPlayer = told;
+                ev.ShowMiniMapIndicator = told;
+                ev.ShowCountdown = w.Notice == Notice.Boss;
+                ev.ShowAsNextSwarm = told;
+                if (told) ev.TimeToNotifyInAdvance = w.Notice == Notice.Boss ? "8h" : "2h";
                 for (int k = 0; k < w.Zombies.Length; k++) SetZombies(ev, k + 1, w.Zombies[k]);
                 extension.LevelEvents.Add(ev);
             }

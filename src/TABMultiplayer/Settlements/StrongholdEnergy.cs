@@ -46,6 +46,37 @@ namespace TABMultiplayer.Settlements
             return changed;
         }
 
+        /// <summary>
+        /// A game of one player (no settlements, so EnergyGrids leaves the game's own energy pass alone): after that pass
+        /// the player's stronghold is powered the same way (found 2026-12-11: alone, only the Command Center's and the
+        /// towers' reach could be built on).
+        /// </summary>
+        [HarmonyPatch(typeof(ZX.Components.CEnergyTransferer), nameof(ZX.Components.CEnergyTransferer.RecomputeWorldEnergy))]
+        private static class SoloPatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix()
+            {
+                if (Settlements.Active || !Founding.Enabled) return;
+                SysMiniMapUpdater mm = SysMiniMapUpdater.Current;
+                if (mm == null) return;
+                List<int> rooms = Founding.StrongholdsOf(1);
+                if (rooms.Count == 0) return;
+                int changed = Fill(mm, 1);
+                var buildings = DXVision.DXGame.Current.EntitiesOfTypeSet<Building>();
+                if (buildings == null) return;
+                foreach (DXVision.DXEntity d in buildings)
+                    if (d is Building b && b.GetComponent<ZX.Components.CEnergyTransferer>() != null && rooms.Contains(Founding.StrongholdAt(b.Cell)))
+                        b._ConnectedToEnergy = true;
+                if (changed == 0) return;
+                foreach (DXVision.DXEntity d in buildings)
+                    if (d is Building b) b.DetectIfHasEnergy(immediate: true);
+                if (_soloLogs++ < 3) Log.Info("StrongholdEnergy: one player: " + changed + " cell(s) of stronghold(s) " + string.Join(",", rooms) + " powered");
+            }
+        }
+
+        private static int _soloLogs;
+
         private static bool Placeable(Structure s)
         {
             if (!s.CanBeBuiltAtCell(s.Cell.X, s.Cell.Y)) return false;
@@ -67,7 +98,8 @@ namespace TABMultiplayer.Settlements
             if (rooms.Count == 0) { Log.Info("StrongholdEnergy test: settlement 1 has no stronghold"); return; }
             CommandCenter cc = null;
             foreach (DXVision.DXEntity e in DXVision.DXGame.Current.EntitiesOfType(typeof(CommandCenter)))
-                if (e is CommandCenter c && !c.Disposed && Settlements.OwnerOf(c) == 1 && (cc == null || c.ID < cc.ID)) cc = c;
+                if (e is CommandCenter c && !c.Disposed && (!Settlements.Active || Settlements.OwnerOf(c) == 1) && (cc == null || c.ID < cc.ID)) cc = c;
+            if (cc == null) { Log.Info("StrongholdEnergy test: settlement 1 has no Command Center"); return; }
             var house = ZX.EntityTemplates.Buildings.get_TentHouse().CreateInstance() as Structure;
             Point best = Point.Empty;
             double bestD = -1;
@@ -85,24 +117,30 @@ namespace TABMultiplayer.Settlements
                 if (!fits) continue;
                 best = p; bestD = d;
             }
-            int back = Settlements.Swap(1);
+            bool solo = !Settlements.Active;
+            int back = solo ? 0 : Settlements.Swap(1);
             try
             {
                 bool powered = SysMiniMapUpdater.Current.HasRealCellEnergy(best.X, best.Y);
                 house.Cell = best;
                 bool own = Placeable(house);
                 string why = ZX.Entities.ZXEntity.MessageForCannotBuildInCurrentCell;
-                Settlements.Swap(2);
-                bool otherPowered = SysMiniMapUpdater.Current.HasRealCellEnergy(best.X, best.Y);
-                bool other = Placeable(house);
-                string otherWhy = ZX.Entities.ZXEntity.MessageForCannotBuildInCurrentCell;
+                bool otherPowered = false, other = false;
+                string otherWhy = "one player";
+                if (!solo)
+                {
+                    Settlements.Swap(2);
+                    otherPowered = SysMiniMapUpdater.Current.HasRealCellEnergy(best.X, best.Y);
+                    other = Placeable(house);
+                    otherWhy = ZX.Entities.ZXEntity.MessageForCannotBuildInCurrentCell;
+                }
                 Log.Info("StrongholdEnergy test: " + best + " is " + System.Math.Sqrt(bestD).ToString("0") + " cells from settlement 1's Command Center; powered "
                          + powered + ", settlement 1 may build " + own + (own ? "" : " (" + why + ")") + "; for settlement 2 powered " + otherPowered
                          + ", may build " + other + (other ? "" : " (" + otherWhy + ")") + "; level Command Center " + (ZX.ZXLevelState.get_Current()?.CurrentCommandCenter != null));
             }
-            finally { Settlements.Swap(back); }
+            finally { if (!solo) Settlements.Swap(back); }
             // The stronghold's oil source takes an oil platform of settlement 1.
-            back = Settlements.Swap(1);
+            back = solo ? 0 : Settlements.Swap(1);
             try
             {
                 OilSource oil = null;
@@ -115,7 +153,7 @@ namespace TABMultiplayer.Settlements
                 Log.Info("StrongholdEnergy test: oil source at " + oil.CellArea + ", platform at " + platform.CellArea + ": settlement 1 may build " + ok
                          + (ok ? "" : " (" + ZX.Entities.ZXEntity.MessageForCannotBuildInCurrentCell + ")"));
             }
-            finally { Settlements.Swap(back); }
+            finally { if (!solo) Settlements.Swap(back); }
         }
     }
 }

@@ -172,6 +172,54 @@ namespace TABMultiplayer.Settlements
         /// <summary>The cells of a stronghold (a fixed order).</summary>
         internal static List<Point> StrongholdCells(int room) => Rooms()?.Cells[room] ?? new List<Point>();
 
+        /// <summary>How far from a stronghold's entrance cells a wall counts as blocking the entrance.</summary>
+        public const int EntranceReach = 3;
+        private static readonly object EntranceGate = new object();
+        private static bool[,] _nearEntrance;
+        private static DXLevel _nearEntranceLevel;
+
+        /// <summary>
+        /// A cell within <see cref="EntranceReach"/> of a stronghold entrance (its cells next to a corridor). Any thread;
+        /// worked out once per level.
+        /// </summary>
+        internal static bool NearEntrance(Point p)
+        {
+            bool[,] near = _nearEntrance;
+            if (near == null || !ReferenceEquals(_nearEntranceLevel, DXLevel.Current))
+            {
+                lock (EntranceGate)
+                {
+                    if (_nearEntrance == null || !ReferenceEquals(_nearEntranceLevel, DXLevel.Current))
+                    {
+                        RoomMap r = Rooms();
+                        if (r == null) return false;
+                        int n = r.Index.GetLength(0);
+                        var mask = new bool[n, n];
+                        for (int room = 0; room < r.Cells.Count; room++)
+                        {
+                            if (r.Cells[room].Count < MinStrongholdCells) continue;
+                            foreach (Point e in Net.FixedMapGame.EntranceCells(r.Drawer, r.Corridors, r.Cells[room]))
+                                for (int x = Math.Max(0, e.X - EntranceReach); x <= Math.Min(n - 1, e.X + EntranceReach); x++)
+                                    for (int y = Math.Max(0, e.Y - EntranceReach); y <= Math.Min(n - 1, e.Y + EntranceReach); y++)
+                                        mask[x, y] = true;
+                        }
+                        _nearEntrance = mask;
+                        _nearEntranceLevel = r.Level;
+                    }
+                    near = _nearEntrance;
+                }
+            }
+            return p.X >= 0 && p.Y >= 0 && p.X < near.GetLength(0) && p.Y < near.GetLength(1) && near[p.X, p.Y];
+        }
+
+        /// <summary>The entrance cells of the stronghold a cell belongs to (empty: none).</summary>
+        internal static List<Point> EntranceCellsOf(Point inside)
+        {
+            RoomMap r = Rooms();
+            int room = r == null ? -1 : RoomAt(r, inside);
+            return room < 0 ? new List<Point>() : Net.FixedMapGame.EntranceCells(r.Drawer, r.Corridors, r.Cells[room]);
+        }
+
         /// <summary>The stronghold a cell belongs to (-1 = none).</summary>
         internal static int StrongholdAt(Point p) { RoomMap r = Rooms(); return r == null ? -1 : RoomAt(r, p); }
 

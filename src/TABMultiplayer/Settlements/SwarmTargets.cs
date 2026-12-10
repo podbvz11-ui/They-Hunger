@@ -49,7 +49,27 @@ namespace TABMultiplayer.Settlements
                 if (!bySettlement.TryGetValue(s, out CommandCenter have) || cc.ID < have.ID) bySettlement[s] = cc;
             }
             _standing = bySettlement.Values.ToList();
+            RankBosses();
             return _standing;
+        }
+
+        /// <summary>They Hunger: the living giants and mutants in ID order (rebuilt with the standing list, read on many threads).</summary>
+        private static volatile Dictionary<ulong, int> _bossRank = new Dictionary<ulong, int>();
+
+        /// <summary>
+        /// A boss wave brings one giant (and later one mutant) per standing settlement from the middle, so "the nearest
+        /// Command Center" would send them all to the same player. In a They Hunger game the k-th living boss (by ID) goes
+        /// to the k-th standing settlement instead: a pure function of the simulation state, the same on every PC.
+        /// </summary>
+        private static void RankBosses()
+        {
+            if (!Founding.Enabled) { if (_bossRank.Count > 0) _bossRank = new Dictionary<ulong, int>(); return; }
+            var rank = new Dictionary<ulong, int>();
+            int k = 0;
+            foreach (ulong id in DXGame.Current.EntitiesOfType(typeof(ZombieGiant)).Concat(DXGame.Current.EntitiesOfType(typeof(ZombieMutant)))
+                         .Where(e => e != null && !e.Disposed).Select(e => e.ID).OrderBy(id => id))
+                rank[id] = k++;
+            _bossRank = rank;
         }
 
         internal static CommandCenter TargetFor(DXEntity zombie)
@@ -70,6 +90,7 @@ namespace TABMultiplayer.Settlements
             if (list.Count < 2) return list.FirstOrDefault();
             if (zombie is ZombieGiant || zombie is ZombieMutant)
             {
+                if (_bossRank.TryGetValue(zombie.ID, out int rank)) return list[rank % list.Count];
                 // Placed per settlement (ExtraCommandCenters): they roam around and go for the nearest standing one.
                 CommandCenter best = null;
                 long bestD = long.MaxValue;
@@ -131,7 +152,7 @@ namespace TABMultiplayer.Settlements
         private static readonly Dictionary<int, int> NextWork = new Dictionary<int, int>();
 
         /// <summary>New session game (every PC): the colonists' round-robin starts again.</summary>
-        public static void Reset() { NextWork.Clear(); _cacheTick = -1; _standing = new List<CommandCenter>(); _waveLogs = 0; SwarmSkulls.Reset(); }
+        public static void Reset() { NextWork.Clear(); _cacheTick = -1; _standing = new List<CommandCenter>(); _bossRank = new Dictionary<ulong, int>(); _waveLogs = 0; SwarmSkulls.Reset(); }
 
         /// <summary>Colonists walk between the own settlement's buildings (looks; the same on every PC).</summary>
         [HarmonyPatch(typeof(ZX.Systems.SysColonists), nameof(ZX.Systems.SysColonists.GetNextWorkingBuilding))]
