@@ -647,7 +647,7 @@ namespace TABMultiplayer.Determinism
                         TABMultiplayer.Settlements.Founding.Apply(OrderPlayer, e.ObjEntity);
                         break;
                     case Kind.HouseLevel: // ObjEntity = the house, Slot = the level its player saw; They Hunger's house level; no game command
-                        TABMultiplayer.Settlements.HouseLevels.Apply(OrderPlayer, e.ObjEntity, e.Slot);
+                        TABMultiplayer.Settlements.BuildingLevels.Apply(OrderPlayer, e.ObjEntity, e.Slot);
                         break;
                     case Kind.MayorVote: // Slot = mayor level, CommandId = candidate (0 or 1); no game command
                         TABMultiplayer.Settlements.Mayors.ApplyVote(OrderPlayer, e.Slot, e.CommandId);

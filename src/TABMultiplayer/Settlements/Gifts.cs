@@ -25,7 +25,7 @@ namespace TABMultiplayer.Settlements
         private static readonly string[] DisplayNames = { "금", "나무", "돌", "철", "석유" };
         public const int LossPercent = 10;
 
-        public static bool Allowed => Settlements.Active && !Settlements.Versus;
+        public static bool Allowed => Settlements.Active && !Settlements.Versus && !Founding.Enabled; // They Hunger: players do not affect each other (design 5)
 
         /// <summary>The settlement owns a finished, working market.</summary>
         public static bool HasMarket(int settlement)

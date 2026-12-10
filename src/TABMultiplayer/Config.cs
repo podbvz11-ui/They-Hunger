@@ -273,7 +273,7 @@ namespace TABMultiplayer
         /// <summary>Test only (They Hunger map): at this tick, log whether a farm can stand on bare ground and its food.</summary>
         public int TestFarmAtTick { get; private set; }
 
-        /// <summary>Test only (They Hunger map): at this tick, put a tent of settlement 2 down; its player levels it to 5 with orders, then it is upgraded (HouseLevels).</summary>
+        /// <summary>Test only (They Hunger map): at this tick, put a tent and a sawmill of settlement 2 (of 1 alone) down; its player levels them to 7 with orders, then it is upgraded (HouseLevels).</summary>
         public int TestHouseUpgradeAtTick { get; private set; }
 
         /// <summary>Test only (They Hunger map): at this tick, log whether settlement 1 may build far from its Command Center in its stronghold.</summary>

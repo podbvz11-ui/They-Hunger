@@ -97,7 +97,7 @@ namespace TABMultiplayer.Settlements
             Mayors.Reset();
             MayorParams.Reset();
             Founding.Reset();
-            HouseLevels.Reset();
+            BuildingLevels.Reset();
             VersusRules.Reset();
             _cameraDone = false;
             _assignLogs = 0;
@@ -400,7 +400,17 @@ namespace TABMultiplayer.Settlements
                 foreach (string name in names) sb.Append("player ").Append(s).Append(' ').Append(name).AppendLine();
             }
             Economy.WriteSidecar(sb);
-            HouseLevels.WriteSidecar(sb);
+            BuildingLevels.WriteSidecar(sb);
+            File.WriteAllText(SidecarPath(savePath), sb.ToString());
+        }
+
+        /// <summary>A They Hunger game without settlements (one player): its building levels only.</summary>
+        private static void WriteSoloSidecar(string savePath)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("TABMultiplayer settlements 1");
+            sb.AppendLine("count 1");
+            BuildingLevels.WriteSidecar(sb);
             File.WriteAllText(SidecarPath(savePath), sb.ToString());
         }
 
@@ -415,7 +425,7 @@ namespace TABMultiplayer.Settlements
                 else if (f[0] == "econ") Economy.ReadSidecarLine(f);
                 else if (f[0] == "research") Economy.ReadResearchLine(f);
                 else if (f[0] == "mayor" || f[0] == "mayorimg" || f[0] == "bonus") Economy.ReadMayorLine(f);
-                else if (f[0] == "hlevel") HouseLevels.ReadSidecarLine(f);
+                else if (f[0] == "hlevel") BuildingLevels.ReadSidecarLine(f);
                 else if (f[0] == "fallen" && f.Length == 2) Defeat.MarkFallen(int.Parse(f[1], CultureInfo.InvariantCulture));
                 else if (f[0] == "player" && f.Length >= 3 && int.TryParse(f[1], out int ps))
                 {
@@ -429,7 +439,7 @@ namespace TABMultiplayer.Settlements
                 }
             }
             _loadedSidecar = path;
-            Log.Info("Settlements: read " + owners + " owners, " + StartCells.Count + " starts and " + HouseLevels.Count + " house levels from " + path);
+            Log.Info("Settlements: read " + owners + " owners, " + StartCells.Count + " starts and " + BuildingLevels.Count + " building levels from " + path);
         }
 
         [HarmonyPatch(typeof(ZXGame), nameof(ZXGame.SaveGame))]
@@ -438,13 +448,15 @@ namespace TABMultiplayer.Settlements
             [HarmonyPrefix]
             private static void Prefix(string name)
             {
-                if (!Active || string.IsNullOrEmpty(name)) return;
+                if (string.IsNullOrEmpty(name)) return;
+                bool solo = !Active && Founding.Enabled; // a They Hunger game of one player: its building levels
+                if (!Active && !solo) return;
                 try
                 {
                     string file = DXHelper_Path.FixFileName(name) ?? "Game";
                     string path = Path.IsPathRooted(file) ? file : Path.Combine(ZXGame.get_SaveGameFolder(), file);
-                    WriteSidecar(path);
-                    Log.Info("Settlements: owners saved next to " + path);
+                    if (solo) WriteSoloSidecar(path); else WriteSidecar(path);
+                    Log.Info("Settlements: " + (solo ? "building levels (one player)" : "owners") + " saved next to " + path);
                 }
                 catch (Exception ex) { Log.Error("Settlements: could not write the sidecar file", ex); }
             }
@@ -466,7 +478,28 @@ namespace TABMultiplayer.Settlements
             {
                 string save = _loadingSave;
                 _loadingSave = null;
-                if (!Active || ZXGame.get_Current()?.LoadingSaveGame != true || string.IsNullOrEmpty(save)) return;
+                bool loading = ZXGame.get_Current()?.LoadingSaveGame == true && !string.IsNullOrEmpty(save);
+                if (!Active)
+                {
+                    // No settlements (one player, or single player): only They Hunger's building levels, from the
+                    // save's sidecar if it has one; nothing left over from the game before.
+                    BuildingLevels.ClearLevels();
+                    if (!loading) return;
+                    try
+                    {
+                        string solo = SidecarPath(Path.IsPathRooted(save) ? save : Path.Combine(ZXGame.get_SaveGameFolder(), save));
+                        if (!File.Exists(solo)) return;
+                        foreach (string line in File.ReadAllLines(solo))
+                        {
+                            string[] f = line.Split(' ');
+                            if (f[0] == "hlevel") BuildingLevels.ReadSidecarLine(f);
+                        }
+                        Log.Info("Settlements: read " + BuildingLevels.Count + " building levels (one player) from " + solo);
+                    }
+                    catch (Exception ex) { Log.Error("Settlements: could not read the sidecar file", ex); }
+                    return;
+                }
+                if (!loading) return;
                 try
                 {
                     string path = SidecarPath(Path.IsPathRooted(save) ? save : Path.Combine(ZXGame.get_SaveGameFolder(), save));
