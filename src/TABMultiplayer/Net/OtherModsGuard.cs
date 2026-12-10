@@ -18,8 +18,11 @@ namespace TABMultiplayer.Net
     /// </summary>
     internal static class OtherModsGuard
     {
-        /// <summary>Assembly names of the mods that are off in multiplayer.</summary>
-        private static readonly string[] Blocked = { "TABHelper" };
+        /// <summary>
+        /// Assembly names of the mods that are off in multiplayer. Simple Cheat Console (2026-12-11) runs editor code
+        /// (GiveGold, ApplyRules...) from a key on one PC, through its Harmony patch on ZXSystem_GameLevel.OnKeyUp: the same desync.
+        /// </summary>
+        private static readonly string[] Blocked = { "TABHelper", "SimpleCheatConsole" };
 
         private sealed class Removed
         {

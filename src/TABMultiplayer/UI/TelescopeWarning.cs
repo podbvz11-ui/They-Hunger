@@ -19,11 +19,26 @@ namespace TABMultiplayer.UI
         private static bool _confirmed;
 
         /// <summary>The warning itself (also the ui-check command "telescope").</summary>
-        internal static void Ask(Action onYes) =>
-            ZXMessageBox.AskYesNo("거대 망원경",
-                "거대 망원경은 맵 전체를 드러내므로 맵의 모든 좀비가 화면에 그려집니다. 아주 큰 맵에서는 모든 플레이어의 PC에서 "
+        internal static void Ask(Action onYes)
+        {
+            string name = Name();
+            ZXMessageBox.AskYesNo(name,
+                name + "은(는) 맵 전체를 드러내므로 맵의 모든 좀비가 화면에 그려집니다. 아주 큰 맵에서는 모든 플레이어의 PC에서 "
                 + "초당 프레임이 크게 떨어질 수 있습니다. 위험을 감수해야 합니다. 그래도 건설하시겠습니까?",
                 onYes, null);
+        }
+
+        /// <summary>The building's name as the game shows it (its own translation), so the warning matches the build button.</summary>
+        private static string Name()
+        {
+            try
+            {
+                string name = ZXGame.get_Current()?.GetParamsFromEntityType(typeof(TheGreatTelescope))?.Name;
+                if (!string.IsNullOrWhiteSpace(name)) return name;
+            }
+            catch (Exception ex) { Log.Error("TelescopeWarning: no name", ex); }
+            return "거대 망원경";
+        }
 
         [HarmonyPatch(typeof(ZXSystem_GameLevel), nameof(ZXSystem_GameLevel._CommandsManager_OnOptionActivated))]
         private static class ClickPatch
