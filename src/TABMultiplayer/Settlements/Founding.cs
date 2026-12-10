@@ -442,6 +442,7 @@ namespace TABMultiplayer.Settlements
                 Log.Info("Founding: test kills settlement " + Count + "'s start unit #" + victim.ID + " at tick " + tick);
                 victim.get_CLife()?.AddDamage(10000000, false, default(ZXDamageType));
             }
+            if (Enabled) HouseLevels.OnTickEnd(tick, DeterminismTest.CurrentConfig?.TestHouseUpgradeAtTick ?? 0);
             if (Enabled && tick == (DeterminismTest.CurrentConfig?.TestFarmAtTick ?? 0))
                 FarmFood.Test(DXGame.Current.EntitiesOfType(typeof(CommandCenter)).OfType<CommandCenter>().Where(c => !c.Disposed && OwnerOf(c) == 1).Select(c => c.Cell).DefaultIfEmpty(new Point(256, 256)).First());
             if (Enabled && tick == (DeterminismTest.CurrentConfig?.TestStrongholdBuildAtTick ?? 0)) StrongholdEnergy.Test();

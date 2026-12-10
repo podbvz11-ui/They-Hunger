@@ -87,6 +87,7 @@ namespace TABMultiplayer.Settlements
             Mayors.Reset();
             MayorParams.Reset();
             Founding.Reset();
+            HouseLevels.Reset();
             VersusRules.Reset();
             _cameraDone = false;
             _assignLogs = 0;
@@ -389,6 +390,7 @@ namespace TABMultiplayer.Settlements
                 foreach (string name in names) sb.Append("player ").Append(s).Append(' ').Append(name).AppendLine();
             }
             Economy.WriteSidecar(sb);
+            HouseLevels.WriteSidecar(sb);
             File.WriteAllText(SidecarPath(savePath), sb.ToString());
         }
 
@@ -403,6 +405,7 @@ namespace TABMultiplayer.Settlements
                 else if (f[0] == "econ") Economy.ReadSidecarLine(f);
                 else if (f[0] == "research") Economy.ReadResearchLine(f);
                 else if (f[0] == "mayor" || f[0] == "mayorimg" || f[0] == "bonus") Economy.ReadMayorLine(f);
+                else if (f[0] == "hlevel") HouseLevels.ReadSidecarLine(f);
                 else if (f[0] == "fallen" && f.Length == 2) Defeat.MarkFallen(int.Parse(f[1], CultureInfo.InvariantCulture));
                 else if (f[0] == "player" && f.Length >= 3 && int.TryParse(f[1], out int ps))
                 {

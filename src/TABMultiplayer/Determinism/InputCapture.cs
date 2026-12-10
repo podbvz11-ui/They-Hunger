@@ -33,7 +33,7 @@ namespace TABMultiplayer.Determinism
     /// </summary>
     internal static class InputCapture
     {
-        internal enum Kind { RightClick, SelectedTarget, CancelCurrent, RepairAll, MiniMapTravel, CancelQueue, MayorVote, Gift, FoundHq }
+        internal enum Kind { RightClick, SelectedTarget, CancelCurrent, RepairAll, MiniMapTravel, CancelQueue, MayorVote, Gift, FoundHq, HouseLevel }
 
         /// <summary>Another player's order is being applied here: its UI feedback (voice, target marker, "invalid" sound) is theirs, not ours.</summary>
         [ThreadStatic] public static bool ApplyingRemote;
@@ -602,7 +602,7 @@ namespace TABMultiplayer.Determinism
 
             level._MouseWorldPosition = e.Mouse;
             level._MouseEntity = e.MouseEntity == 0 ? null : game.GetEntityByID(e.MouseEntity);
-            level._CurrentCommand = e.Kind == Kind.MayorVote || e.Kind == Kind.Gift || e.Kind == Kind.FoundHq ? null : ResolveCommand(e.CommandId, e.Kind == Kind.SelectedTarget ? e.ObjEntity : 0, e.Kind == Kind.SelectedTarget ? e.Slot : 0);
+            level._CurrentCommand = e.Kind == Kind.MayorVote || e.Kind == Kind.Gift || e.Kind == Kind.FoundHq || e.Kind == Kind.HouseLevel ? null : ResolveCommand(e.CommandId, e.Kind == Kind.SelectedTarget ? e.ObjEntity : 0, e.Kind == Kind.SelectedTarget ? e.Slot : 0);
             level._WasCurrentCommandActivated = e.WasActivated;
             var target = new ZXCommandTarget(e.TargetPosition)
             {
@@ -645,6 +645,9 @@ namespace TABMultiplayer.Determinism
                         break;
                     case Kind.FoundHq: // ObjEntity = the start unit; They Hunger's Command Center where it stands; no game command
                         TABMultiplayer.Settlements.Founding.Apply(OrderPlayer, e.ObjEntity);
+                        break;
+                    case Kind.HouseLevel: // ObjEntity = the house, Slot = the level its player saw; They Hunger's house level; no game command
+                        TABMultiplayer.Settlements.HouseLevels.Apply(OrderPlayer, e.ObjEntity, e.Slot);
                         break;
                     case Kind.MayorVote: // Slot = mayor level, CommandId = candidate (0 or 1); no game command
                         TABMultiplayer.Settlements.Mayors.ApplyVote(OrderPlayer, e.Slot, e.CommandId);
