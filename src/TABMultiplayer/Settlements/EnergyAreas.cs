@@ -31,8 +31,8 @@ namespace TABMultiplayer.Settlements
     /// </summary>
     internal static class EnergyAreas
     {
-        public const string MessageInArea = "Another settlement's energy area";
-        public const string MessageOverlap = "Its energy area would overlap another settlement's";
+        public const string MessageInArea = "다른 정착지의 에너지 구역입니다";
+        public const string MessageOverlap = "에너지 구역이 다른 정착지의 구역과 겹칩니다";
 
         /// <summary>Orders refused in the simulation (tests): a cell in another area / an overlapping area.</summary>
         public static long RefusedInArea, RefusedOverlap;

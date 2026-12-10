@@ -45,7 +45,7 @@ namespace TABMultiplayer.UI
             public string Build => Lan?.Build ?? Steam.Build;
             public string Players => Lan != null ? Lan.Players + "/" + Lan.MaxPlayers : Steam.Players + "/" + Steam.MaxPlayers;
             public string Save => Lan?.Save ?? Steam.Save;
-            public string Where => Lan != null ? "LAN " + Lan.Address : Steam.Friend ? "Steam friend" : "Steam (public)";
+            public string Where => Lan != null ? "LAN " + Lan.Address : Steam.Friend ? "스팀 친구" : "스팀 (공개)";
             public string Mode => Lan?.Mode ?? Steam.Mode;
             /// <summary>What is played: the save, or "New map: ..." (Steam), plus rules that differ from the game's own.</summary>
             public string Game
@@ -59,7 +59,31 @@ namespace TABMultiplayer.UI
             }
             public string Phase => Lan?.Phase ?? Steam.Phase;
             public string Status => !SameBuild ? "other version" : Phase == "InGame" || Phase == "Starting" ? "playing" : Joinable ? "open" : "full";
+            /// <summary>Status for the screen (Status stays the English key the colour logic compares).</summary>
+            public string StatusText => Status == "other version" ? "다른 버전" : Status == "playing" ? "게임 중" : Status == "open" ? "참가 가능" : Status == "full" ? "가득 참" : Status;
         }
+
+        /// <summary>Korean names of Session.GameModeNames (those stay English: lobby data, LAN answer, .zxmp files).</summary>
+        /// <summary>
+        /// The Game column for the screen: the host's lobby text (Session.StartDescription + SteamNet.RulesText) comes over the
+        /// network as it is; its English fixed parts are shown in Korean here.
+        /// </summary>
+        private static string GameText(string game) =>
+            (game ?? "").Replace(FixedMapGame.Title + " map", FixedMapGame.Title + " 맵").Replace("New map: ", "새 맵: ")
+                .Replace("Expert veterancy", "전문가 베테랑").Replace("resources x", "자원 x");
+
+        internal static string ModeText(string mode) =>
+            mode == "One settlement" ? "단일 정착지" : mode == "Co-op" ? "협동" : mode == "Versus" ? "대전" : mode;
+
+        /// <summary>Korean names of Session.ColorNames (Blue, Green, Yellow, Purple), by colour index.</summary>
+        internal static readonly string[] ColorTexts = { "파랑", "초록", "노랑", "보라" };
+
+        internal static string ColorText(int color) =>
+            color >= 0 && color < ColorTexts.Length ? ColorTexts[color] : color >= 0 && color < Session.ColorNames.Length ? Session.ColorNames[color] : "?";
+
+        /// <summary>The mod's build for people, in Korean ("build-..." / "dev build ..." from BuildInfo).</summary>
+        internal static string BuildText(string s) =>
+            s == null ? "" : s.StartsWith("build-", StringComparison.Ordinal) ? "빌드 " + s.Substring(6) : s.Replace("dev build ", "개발 빌드 ");
 
         private static List<Entry> _found = new List<Entry>();
         private static List<LanDiscovery.Game> _lanResult;
@@ -139,16 +163,16 @@ namespace TABMultiplayer.UI
             {
                 _window = new ZXWindowTab("They Hunger");
                 _window.Center = DXScene.Current.RootObject.Center;
-                CreateFindPage(_window.AddPage("Find game").Panel);
-                CreateHostPage(_window.AddPage("Host game").Panel);
-                CreateLobbyPage(_window.AddPage("Lobby").Panel);
-                OptionsPage.Build(_window.AddPage("Options").Panel); // the same rows as Options > Multiplayer (user, 2026-12-02)
-                CreateFeedbackPage(_window.AddPage("Feedback").Panel); // user, 2026-12-09
-                _window.AddButton(ZXWindow.TButtonPosition.Left, "Close", null, DXKeys.Escape, -120).Activated += _ => Close(leave: true);
+                CreateFindPage(_window.AddPage("방 찾기").Panel);
+                CreateHostPage(_window.AddPage("방 만들기").Panel);
+                CreateLobbyPage(_window.AddPage("방").Panel);
+                OptionsPage.Build(_window.AddPage("설정").Panel); // the same rows as Options > Multiplayer (user, 2026-12-02)
+                CreateFeedbackPage(_window.AddPage("의견 보내기").Panel); // user, 2026-12-09
+                _window.AddButton(ZXWindow.TButtonPosition.Left, "닫기", null, DXKeys.Escape, -120).Activated += _ => Close(leave: true);
                 // Lobby: Ready / Start and Leave in the window's button bar, so they never scroll away (user, 2026-12-02).
-                _leaveButton = _window.AddButton(ZXWindow.TButtonPosition.Center, "Leave", null, DXKeys.None, 0);
-                _leaveButton.Activated += _ => Session.Leave("left the lobby");
-                _readyStartButton = _window.AddButton(ZXWindow.TButtonPosition.Right, "Ready", null, DXKeys.None, 0);
+                _leaveButton = _window.AddButton(ZXWindow.TButtonPosition.Center, "나가기", null, DXKeys.None, 0);
+                _leaveButton.Activated += _ => Session.Leave("방에서 나감");
+                _readyStartButton = _window.AddButton(ZXWindow.TButtonPosition.Right, "준비 완료", null, DXKeys.None, 0);
                 _readyStartButton.Activated += _ => ReadyOrStart();
                 _lastPhase = Session.Current;
                 Session.Changed += Refresh;
@@ -169,7 +193,7 @@ namespace TABMultiplayer.UI
             if (_window == null) return;
             Session.Changed -= Refresh;
             TextField.ClearFocus();
-            if (leave && (Session.Current == Session.Phase.Lobby || Session.Current == Session.Phase.Connecting)) Session.Leave("closed the multiplayer screen");
+            if (leave && (Session.Current == Session.Phase.Lobby || Session.Current == Session.Phase.Connecting)) Session.Leave("멀티플레이 화면을 닫음");
             ZXWindowTab w = _window;
             _window = null;
             try { w.Hide(null); } catch (Exception ex) { Log.Error("UI: closing failed", ex); }
@@ -314,30 +338,30 @@ namespace TABMultiplayer.UI
             catch { }
             DXObject c = panel.Content;
             float w = panel.ContentWidth, y = U * 5f;
-            Label(c, 0, y, w, "Open games", title: true);
-            Label(c, 0, y + U * 4f, w, "Your mod: " + BuildInfo.Display(), align: ContentAlignment.MiddleRight).ColorHue = Color.LightGray;
+            Label(c, 0, y, w, "열린 방", title: true);
+            Label(c, 0, y + U * 4f, w, "내 모드: " + BuildText(BuildInfo.Display()), align: ContentAlignment.MiddleRight).ColorHue = Color.LightGray;
             y += U * 30f;
             float listH = panel.Height - U * 175f;
-            _games = List(c, 0, y, w, listH, ("Host", 19f), ("Slots", 10f), ("Mode", 12f), ("Game", 33f), ("Status", 11f), ("Where", 15f));
+            _games = List(c, 0, y, w, listH, ("방장", 19f), ("인원", 10f), ("모드", 12f), ("게임", 33f), ("상태", 11f), ("위치", 15f));
             _games.RowActivated += _ => JoinSelected();
             y += listH + U * 8f;
-            Button(c, 0, y, U * 120f, "Refresh", Search);
-            Button(c, U * 130f, y, U * 120f, "Join", JoinSelected);
+            Button(c, 0, y, U * 120f, "새로고침", Search);
+            Button(c, U * 130f, y, U * 120f, "참가", JoinSelected);
             _findStatus = Label(c, U * 260f, y, w - U * 260f, "");
             y += U * 40f;
-            Label(c, 0, y, w, "Connect directly (IP address and port)", title: true);
+            Label(c, 0, y, w, "직접 연결 (IP 주소와 포트)", title: true);
             y += U * 30f;
-            _ipField = Field(c, 0, y, U * 220f, "", "IP address, e.g. 192.168.1.20");
+            _ipField = Field(c, 0, y, U * 220f, "", "IP 주소, 예: 192.168.1.20");
             _ipField.Allowed = ch => char.IsLetterOrDigit(ch) || ch == '.' || ch == '-' || ch == ':';
-            _portField = Field(c, U * 230f, y, U * 80f, Session.DefaultPort.ToString(), "port");
+            _portField = Field(c, U * 230f, y, U * 80f, Session.DefaultPort.ToString(), "포트");
             _portField.Allowed = char.IsDigit;
             _portField.MaxLength = 5;
             _ipField.Submitted += _ => ConnectDirect();
             _portField.Submitted += _ => ConnectDirect();
-            Button(c, U * 320f, y, U * 120f, "Connect", ConnectDirect);
+            Button(c, U * 320f, y, U * 120f, "연결", ConnectDirect);
             y += U * 30f;
-            Label(c, 0, y + U * 2f, U * 220f, "Password (if the game has one)");
-            _joinPasswordField = Field(c, U * 230f, y, U * 210f, "", "password");
+            Label(c, 0, y + U * 2f, U * 220f, "비밀번호 (있는 방만)");
+            _joinPasswordField = Field(c, U * 230f, y, U * 210f, "", "비밀번호");
             _joinPasswordField.MaxLength = 32;
             _joinPasswordField.Masked = true;
             _joinPasswordField.Submitted += _ => ConnectDirect();
@@ -352,20 +376,20 @@ namespace TABMultiplayer.UI
         {
             DXObject c = panel.Content;
             float w = panel.ContentWidth, y = U * 5f;
-            Label(c, 0, y, w, "Send feedback", title: true);
+            Label(c, 0, y, w, "의견 보내기", title: true);
             y += U * 30f;
-            Label(c, 0, y, w, "Found a bug, or have an idea? Tell the developer. Your message goes to the mod's Discord.");
+            Label(c, 0, y, w, "버그를 찾았거나 아이디어가 있나요? 개발자에게 알려 주세요. 메시지는 모드의 디스코드로 갑니다.");
             y += U * 26f;
-            Label(c, 0, y, w, "Describe what happened and what you expected (at most " + Feedback.MaxTextChars + " characters).");
+            Label(c, 0, y, w, "무슨 일이 있었고 무엇을 기대했는지 적어 주세요 (최대 " + Feedback.MaxTextChars + "자).");
             y += U * 30f;
-            _feedbackField = Field(c, 0, y, w, "", "Type your feedback here, then click Send");
+            _feedbackField = Field(c, 0, y, w, "", "여기에 의견을 입력하고 보내기를 누르세요");
             _feedbackField.MaxLength = Feedback.MaxTextChars;
             _feedbackField.ShowLastChars = Math.Max(20, (int)(w / (U * 8f)) - 6);
             _feedbackField.Submitted += _ => SendFeedback();
             y += U * 36f;
-            _feedbackLogsBox = new OptionBox(c, 0, y, U * 410f, U * 160f, U * 22f, "Attach logs", i => { _feedbackLogs = i == 0; RefreshFeedback(); }, descriptionHeight: U * 40f);
+            _feedbackLogsBox = new OptionBox(c, 0, y, U * 410f, U * 160f, U * 22f, "로그 첨부", i => { _feedbackLogs = i == 0; RefreshFeedback(); }, descriptionHeight: U * 40f);
             y += U * 70f;
-            _feedbackSend = Button(c, 0, y, U * 120f, "Send", SendFeedback);
+            _feedbackSend = Button(c, 0, y, U * 120f, "보내기", SendFeedback);
             _feedbackStatus = Label(c, U * 130f, y, w - U * 130f, "");
             RefreshFeedback();
         }
@@ -383,13 +407,13 @@ namespace TABMultiplayer.UI
             if (_window == null || _feedbackStatus == null) return;
             try
             {
-                _feedbackLogsBox.Set(new[] { "Yes (recommended)", "No" }, _feedbackLogs ? 0 : 1, true, true,
-                    _feedbackLogs ? "Attached: your mod log, the game's log (ZXLog.txt) and your last game zip. They show your Steam name and those of your fellow players."
-                                  : "Only your message and your player name are sent.");
+                _feedbackLogsBox.Set(new[] { "예 (권장)", "아니요" }, _feedbackLogs ? 0 : 1, true, true,
+                    _feedbackLogs ? "첨부: 모드 로그, 게임 로그(ZXLog.txt), 마지막 게임 zip. 여기에는 내 스팀 이름과 함께한 플레이어들의 이름이 들어 있습니다."
+                                  : "메시지와 플레이어 이름만 보냅니다.");
                 if (Feedback.TakeSentOk()) _feedbackField.SetValue("");
                 string status = Feedback.Status;
                 if (_feedbackStatus.Text != status) _feedbackStatus.Text = status;
-                SetText(_feedbackSend, Feedback.Busy ? "Sending..." : "Send");
+                SetText(_feedbackSend, Feedback.Busy ? "보내는 중..." : "보내기");
             }
             catch (Exception ex) { Log.Error("UI: feedback page refresh failed", ex); }
         }
@@ -401,7 +425,7 @@ namespace TABMultiplayer.UI
             _searching = true;
             _lanResult = null;
             _steamResult = SteamNet.Ready ? null : new List<SteamNet.Found>();
-            _findStatus.Text = SteamNet.Ready ? "Searching the network and Steam..." : "Searching the network...";
+            _findStatus.Text = SteamNet.Ready ? "네트워크와 스팀에서 찾는 중..." : "네트워크에서 찾는 중...";
             LanDiscovery.SearchAsync(games => { _lanResult = games; FillGames(); });
             if (SteamNet.Ready) SteamNet.Search(lobbies => { _steamResult = lobbies; FillGames(); });
         }
@@ -425,16 +449,16 @@ namespace TABMultiplayer.UI
             {
                 Color color = e.Joinable ? Color.White : Color.Gray;
                 Color status = e.Status == "open" ? Color.LightGreen : e.Status == "other version" ? Color.Salmon : Color.Khaki;
-                _games.AddRow(Cell(e.Name + (e.Locked ? " [password]" : ""), color), Cell(e.Players, color), Cell(e.Mode, color), Cell(e.Game, color),
-                    Cell(e.Status, status), Cell(e.Where, color));
+                _games.AddRow(Cell(e.Name + (e.Locked ? " [비밀번호]" : ""), color), Cell(e.Players, color), Cell(ModeText(e.Mode), color), Cell(GameText(e.Game), color),
+                    Cell(e.StatusText, status), Cell(e.Where, color));
             }
             _games.Update();
             // Keep the player's choice when the list refreshes itself.
             int keep = _selectedKey == null ? -1 : _found.FindIndex(e => Key(e) == _selectedKey);
             if (keep >= 0) _games.SelectedIndex = keep; else if (_found.Count > 0) _games.SelectedIndex = 0;
             int open = _found.Count(e => e.Joinable), publicSteam = _found.Count(e => e.Steam != null && !e.Steam.Friend), friends = _found.Count(e => e.Steam != null && e.Steam.Friend), onLan = _found.Count(e => e.Lan != null);
-            _findStatus.Text = _statusBeforeSearch + (_found.Count == 0 ? "No games found yet. Host one (Steam lobby: Public, so anyone can find it), or connect by IP address."
-                : open + " open - Steam " + publicSteam + ", friends " + friends + ", network " + onLan + " (refreshes itself)");
+            _findStatus.Text = _statusBeforeSearch + (_found.Count == 0 ? "아직 찾은 방이 없습니다. 방을 만들거나(스팀 방: 공개로 하면 누구나 찾을 수 있음) IP 주소로 연결하세요."
+                : "참가 가능 " + open + " - 스팀 " + publicSteam + ", 친구 " + friends + ", 네트워크 " + onLan + " (자동 새로고침)");
             _statusBeforeSearch = "";
         }
 
@@ -458,11 +482,11 @@ namespace TABMultiplayer.UI
         private static void JoinSelected()
         {
             int i = _games.SelectedIndex;
-            if (i < 0 || i >= _found.Count) { _findStatus.Text = "Select a game first."; return; }
+            if (i < 0 || i >= _found.Count) { _findStatus.Text = "먼저 방을 고르세요."; return; }
             Entry e = _found[i];
-            if (!e.SameBuild) { _findStatus.Text = "That game runs another build of They Hunger (" + e.Build + ")."; return; }
-            if (!e.Joinable) { _findStatus.Text = "That game is full or has started."; return; }
-            if (e.Locked && _joinPasswordField.Value.Length == 0) { _findStatus.Text = "That game has a password: type it in the Password field first."; return; }
+            if (!e.SameBuild) { _findStatus.Text = "그 방은 다른 버전의 They Hunger를 씁니다 (" + BuildText(e.Build) + ")."; return; }
+            if (!e.Joinable) { _findStatus.Text = "그 방은 가득 찼거나 이미 시작했습니다."; return; }
+            if (e.Locked && _joinPasswordField.Value.Length == 0) { _findStatus.Text = "비밀번호가 있는 방입니다: 먼저 비밀번호 칸에 입력하세요."; return; }
             if (e.Steam != null) SteamNet.JoinLobby(e.Steam.Lobby, PlayerName(), _joinPasswordField.Value);
             else Session.Join(PlayerName(), e.Lan.Address, e.Lan.TcpPort, _joinPasswordField.Value);
         }
@@ -473,7 +497,7 @@ namespace TABMultiplayer.UI
             int port = ParsePort(_portField);
             int colon = address.LastIndexOf(':');
             if (colon > 0 && int.TryParse(address.Substring(colon + 1), out int p)) { port = p; address = address.Substring(0, colon); }
-            if (address.Length == 0) { _findStatus.Text = "Type an IP address first."; return; }
+            if (address.Length == 0) { _findStatus.Text = "먼저 IP 주소를 입력하세요."; return; }
             TextField.ClearFocus();
             Session.Join(PlayerName(), address, port, _joinPasswordField.Value);
         }
@@ -486,26 +510,26 @@ namespace TABMultiplayer.UI
         {
             DXObject c = panel.Content;
             float w = panel.ContentWidth, y = U * 5f;
-            Label(c, 0, y, w, "Host a game", title: true);
-            Label(c, 0, y + U * 4f, w, "Your mod: " + BuildInfo.Display(), align: ContentAlignment.MiddleRight).ColorHue = Color.LightGray;
+            Label(c, 0, y, w, "방 만들기", title: true);
+            Label(c, 0, y + U * 4f, w, "내 모드: " + BuildText(BuildInfo.Display()), align: ContentAlignment.MiddleRight).ColorHue = Color.LightGray;
             y += U * 35f;
-            Label(c, 0, y + U * 2f, U * 150f, "Your name");
-            _nameField = Field(c, U * 160f, y, U * 250f, PlayerName(), "name");
+            Label(c, 0, y + U * 2f, U * 150f, "내 이름");
+            _nameField = Field(c, U * 160f, y, U * 250f, PlayerName(), "이름");
             _nameField.MaxLength = 24;
             y += U * 32f;
-            Label(c, 0, y + U * 2f, U * 150f, "Port (TCP)");
-            _hostPortField = Field(c, U * 160f, y, U * 80f, Session.DefaultPort.ToString(), "port");
+            Label(c, 0, y + U * 2f, U * 150f, "포트 (TCP)");
+            _hostPortField = Field(c, U * 160f, y, U * 80f, Session.DefaultPort.ToString(), "포트");
             _hostPortField.Allowed = char.IsDigit;
             _hostPortField.MaxLength = 5;
             y += U * 32f;
-            _scopeBox = new OptionBox(c, 0, y, U * 410f, U * 160f, U * 22f, "Who can join", i => { _hostOnNetwork = i == 0; Refresh(); });
+            _scopeBox = new OptionBox(c, 0, y, U * 410f, U * 160f, U * 22f, "참가 범위", i => { _hostOnNetwork = i == 0; Refresh(); });
             y += U * 32f;
-            Label(c, 0, y + U * 2f, U * 150f, "Password");
-            _hostPasswordField = Field(c, U * 160f, y, U * 250f, "", "optional: leave empty for an open game");
+            Label(c, 0, y + U * 2f, U * 150f, "비밀번호");
+            _hostPasswordField = Field(c, U * 160f, y, U * 250f, "", "선택: 비워 두면 누구나 참가");
             _hostPasswordField.MaxLength = 32;
             _hostPasswordField.Masked = true;
             y += U * 32f;
-            _steamBox = new OptionBox(c, 0, y, U * 410f, U * 160f, U * 22f, "Steam lobby", i =>
+            _steamBox = new OptionBox(c, 0, y, U * 410f, U * 160f, U * 22f, "스팀 방", i =>
             {
                 _steamKind = i == 0 ? SteamNet.LobbyKind.FriendsOnly : i == 1 ? SteamNet.LobbyKind.Public : SteamNet.LobbyKind.Off;
                 // Remembered for the next time (user, 2026-12-04: a lobby browser where strangers find each other's games).
@@ -513,14 +537,14 @@ namespace TABMultiplayer.UI
                 Refresh();
             });
             y += U * 32f;
-            Label(c, 0, y + U * 2f, w, "Map, mode, resources and debug logs are set in the lobby. Load game: continue one of your recent games.").ColorHue = Color.LightGray;
+            Label(c, 0, y + U * 2f, w, "맵, 모드, 자원, 디버그 로그는 방에서 정합니다. 불러오기: 최근 게임 중 하나를 이어서 합니다.").ColorHue = Color.LightGray;
             y += U * 40f;
             Label(c, 0, y, w,
-                "LAN / internet: players on your network find the game under Find game. Over the internet they connect to your\n" +
-                "public IP address; forward the TCP port on your router. Windows may ask once to allow the game through the firewall.\n" +
-                "This PC only: for testing with several game windows on one computer.");
+                "LAN / 인터넷: 같은 네트워크의 플레이어는 방 찾기에서 이 방을 찾습니다. 인터넷으로는 내 공인 IP 주소로\n" +
+                "연결하며, 공유기에서 TCP 포트를 포트포워딩해야 합니다. 윈도우가 방화벽 허용을 한 번 물어볼 수 있습니다.\n" +
+                "이 PC만: 한 컴퓨터에서 게임 창 여러 개로 테스트할 때 씁니다.");
             y += U * 75f;
-            Button(c, 0, y, U * 160f, "Create lobby", () =>
+            Button(c, 0, y, U * 160f, "방 만들기", () =>
             {
                 TextField.ClearFocus();
                 PushGameOptions(force: true);
@@ -531,7 +555,7 @@ namespace TABMultiplayer.UI
                 }
             });
             // A saved game straight away: the lobby opens on "Continue a save" with the list of recent games (user, 2026-12-03).
-            Button(c, U * 170f, y, U * 160f, "Load game", () =>
+            Button(c, U * 170f, y, U * 160f, "불러오기", () =>
             {
                 TextField.ClearFocus();
                 PushGameOptions(force: true);
@@ -550,15 +574,15 @@ namespace TABMultiplayer.UI
         {
             DXObject c = panel.Content;
             float w = panel.ContentWidth, y = U * 5f;
-            _lobbyTitle = Label(c, 0, y, w, "Not in a lobby", title: true);
+            _lobbyTitle = Label(c, 0, y, w, "방에 들어가 있지 않음", title: true);
             y += U * 30f;
             // Players: # | player | colour | settlement | ready | host action (fractions of the page width).
             float cNum = 0, cName = w * 0.04f, cColor = w * 0.36f, cTeam = w * 0.53f, cReady = w * 0.69f, cAction = w * 0.81f;
             Label(c, cNum, y, w * 0.04f, "#");
-            Label(c, cName, y, w * 0.31f, "Player");
-            Label(c, cColor, y, w * 0.15f, "Colour");
-            _teamHeader = Label(c, cTeam, y, w * 0.15f, "Settlement");
-            Label(c, cReady, y, w * 0.11f, "Ready");
+            Label(c, cName, y, w * 0.31f, "플레이어");
+            Label(c, cColor, y, w * 0.15f, "색");
+            _teamHeader = Label(c, cTeam, y, w * 0.15f, "정착지");
+            Label(c, cReady, y, w * 0.11f, "준비");
             y += U * 22f;
             for (int i = 0; i < 4; i++)
             {
@@ -579,18 +603,18 @@ namespace TABMultiplayer.UI
             float rowH = U * 22f, descH = U * 25f, step = rowH + descH + U * 4f, labelW = colW * 0.34f, y0 = y;
             float x1 = 0, x2 = colW + gap;
             OptionBox Option(float x, int row, string label, Action<int> pick) => new OptionBox(c, x, y0 + row * step, colW, labelW, rowH, label, pick, descH, smallLabel: true);
-            _optMode = Option(x1, 0, "Mode", i => { if (Session.IsHost) Session.SetGameMode((Session.GameMode)i); });
-            _optStart = Option(x1, 1, "Start", PickStart);
-            _optResources = Option(x1, 2, "Resources", i => { _resourceChoice = i; PushGameOptions(); });
-            _optVeterancy = Option(x1, 3, "Veterancy", i => Session.SetExpertVeterancy(i == 1));
-            _optMap = Option(x2, 0, "Map", i => ChangeMap(m => m.Theme = NewMapGame.Themes()[i]));
-            _optSize = Option(x2, 1, "Size", i => ChangeMap(m => m.Size = i));
-            _optDays = Option(x2, 2, "Days", i => ChangeMap(m => m.Duration = i));
-            _optInfected = Option(x2, 3, "Infected", i => ChangeMap(m => m.Infected = i));
+            _optMode = Option(x1, 0, "모드", i => { if (Session.IsHost) Session.SetGameMode((Session.GameMode)i); });
+            _optStart = Option(x1, 1, "시작", PickStart);
+            _optResources = Option(x1, 2, "자원", i => { _resourceChoice = i; PushGameOptions(); });
+            _optVeterancy = Option(x1, 3, "베테랑", i => Session.SetExpertVeterancy(i == 1));
+            _optMap = Option(x2, 0, "맵", i => ChangeMap(m => m.Theme = NewMapGame.Themes()[i]));
+            _optSize = Option(x2, 1, "크기", i => ChangeMap(m => m.Size = i));
+            _optDays = Option(x2, 2, "기간", i => ChangeMap(m => m.Duration = i));
+            _optInfected = Option(x2, 3, "감염체", i => ChangeMap(m => m.Infected = i));
             // A save instead of a new map: the host's list takes the place of the four map settings; clients read its name.
             _saveText = Label(c, x2, y0 + U * 2f, colW, "");
             _mapDetails = Label(c, x2, y0 + U * 26f, colW, "");
-            _saves = List(c, x2, y0, colW, 4 * step - U * 8f, ("Recent games", 100f));
+            _saves = List(c, x2, y0, colW, 4 * step - U * 8f, ("최근 게임", 100f));
             _saves.GridRows.DefaultRowHeight = U * 54f; // three lines per game
             _saves.SelectedItemChanged += _ =>
             {
@@ -602,12 +626,12 @@ namespace TABMultiplayer.UI
             MapPreview.Create(c, new RectangleF(rx, y0, rightW, previewH), new RectangleF(rx, y0, rightW, previewH));
             float chatTop = y0 + previewH + U * 6f;
             for (int i = 0; i < _chatLines.Length; i++) _chatLines[i] = Label(c, rx, chatTop + i * U * 19f, rightW, "");
-            _chatField = Field(c, rx, chatTop + _chatLines.Length * U * 19f + U * 4f, rightW, "", "message, Enter sends");
+            _chatField = Field(c, rx, chatTop + _chatLines.Length * U * 19f + U * 4f, rightW, "", "메시지 (Enter로 보내기)");
             _chatField.MaxLength = 120;
             _chatField.Submitted += f => { Session.Chat(f.Value); f.SetValue(""); };
             // Bottom row: Ready/Start | Leave | Invite Steam friends | status; at the page bottom, or under the settings.
             float bottom = Math.Max(panel.Height - U * 28f, y0 + 5 * step);
-            _inviteButton = Button(c, 0, bottom, w * 0.25f, "Invite Steam friends", SteamNet.Invite);
+            _inviteButton = Button(c, 0, bottom, w * 0.25f, "스팀 친구 초대", SteamNet.Invite);
             _lobbyStatus = Label(c, w * 0.27f, bottom + U * 2f, w * 0.73f, "");
         }
 
@@ -636,7 +660,7 @@ namespace TABMultiplayer.UI
         {
             if (slot != Session.LocalPlayer) return;
             Session.Slot s = Session.Slots[slot - 1];
-            if (Session.Slots.Any(o => o != s && o.Taken && o.Color == color)) { _lobbyStatus.Text = Session.ColorNames[color] + " is taken."; Refresh(); return; }
+            if (Session.Slots.Any(o => o != s && o.Taken && o.Color == color)) { _lobbyStatus.Text = ColorText(color) + "은(는) 이미 다른 플레이어가 쓰고 있습니다."; Refresh(); return; }
             Session.SetColorTeam(color, s.Team);
         }
 
@@ -656,7 +680,7 @@ namespace TABMultiplayer.UI
             if (!Session.IsHost) return;
             if (Session.Mode == "save") { Session.SetFixedMap(); return; }
             string save = DefaultSave();
-            if (save == null) { _lobbyStatus.Text = "No multiplayer saves yet."; return; }
+            if (save == null) { _lobbyStatus.Text = "아직 멀티플레이 저장 파일이 없습니다."; return; }
             Session.SetSave(save);
         }
 
@@ -708,12 +732,12 @@ namespace TABMultiplayer.UI
                 // Per game: who played (in the colour of the first player), the colony day and when it was last saved.
                 Net.SavedGameInfo.Info info = Net.SavedGameInfo.Read(folder, n);
                 Color? who = info.Players.Count > 0 ? SlotColor(info.Players[0].Color) : (Color?)null;
-                string played = info.Saved == default ? "" : info.Saved.Date == DateTime.Today ? "today " + info.Saved.ToString("HH:mm", CultureInfo.InvariantCulture)
-                    : info.Saved.Date == DateTime.Today.AddDays(-1) ? "yesterday " + info.Saved.ToString("HH:mm", CultureInfo.InvariantCulture)
-                    : info.Saved.ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
+                string played = info.Saved == default ? "" : info.Saved.Date == DateTime.Today ? "오늘 " + info.Saved.ToString("HH:mm", CultureInfo.InvariantCulture)
+                    : info.Saved.Date == DateTime.Today.AddDays(-1) ? "어제 " + info.Saved.ToString("HH:mm", CultureInfo.InvariantCulture)
+                    : info.Saved.ToString("M월 d일 HH:mm", CultureInfo.InvariantCulture);
                 // Three short lines (the column is narrow): the save, who played, then day, last played and mode.
-                string third = string.Join(" - ", new[] { info.Day > 0 ? "day " + info.Day.ToString(CultureInfo.InvariantCulture) : "", played, info.Mode }.Where(s => s.Length > 0));
-                _saves.AddRow(SmallCell(n + "\n" + (info.Players.Count > 0 ? info.PlayersText : "players unknown") + "\n" + third, who));
+                string third = string.Join(" - ", new[] { info.Day > 0 ? info.Day.ToString(CultureInfo.InvariantCulture) + "일째" : "", played, ModeText(info.Mode) }.Where(s => s.Length > 0));
+                _saves.AddRow(SmallCell(n + "\n" + (info.Players.Count > 0 ? info.PlayersText : "플레이어 정보 없음") + "\n" + third, who));
             }
             _saves.Update();
         }
@@ -860,9 +884,9 @@ namespace TABMultiplayer.UI
 
         private static readonly string[] ModeDescriptions =
         {
-            "Everyone plays one shared colony: one economy, army and research.",
-            "Each settlement is its own colony (own economy, army, research); all against the zombies.",
-            "Each settlement is its own colony, and the settlements fight each other as well.",
+            "모두가 정착지 하나를 함께 운영합니다: 경제, 군대, 연구를 공유합니다.",
+            "정착지마다 따로 운영합니다 (경제, 군대, 연구가 각자). 모두 함께 좀비와 싸웁니다.",
+            "정착지마다 따로 운영하며, 정착지끼리도 서로 싸웁니다.",
         };
 
         /// <summary>The lobby's game settings: items, current choices, who may change them, and what each choice means.</summary>
@@ -878,27 +902,27 @@ namespace TABMultiplayer.UI
             string Factor(float f) => f.ToString("0.#", CultureInfo.InvariantCulture);
 
             bool fixedMap = Session.Mode == "map";
-            _optMode.Set(Session.GameModeNames, (int)Session.Kind, host && !fixedMap, inLobby,
-                fixedMap ? "They Hunger: every player defends a stronghold of their own against the zombies."
+            _optMode.Set(Session.GameModeNames.Select(ModeText).ToList(), (int)Session.Kind, host && !fixedMap, inLobby,
+                fixedMap ? "They Hunger: 플레이어마다 자기 명당을 좀비로부터 지킵니다."
                     : ModeDescriptions[Math.Max(0, Math.Min(ModeDescriptions.Length - 1, (int)Session.Kind))]);
             // They Hunger plays one map (user, 2026-12-10); a random map stays for tests (ini AutoSessionSave=newmap, the "newmap" command).
-            _optStart.Set(new[] { FixedMapGame.Title + " map", "Continue a save" }, Session.Mode == "save" ? 1 : 0, host, inLobby,
-                Session.Mode == "save" ? "Continue a game from the multiplayer save folder (list on the right)."
-                    : newMap ? "A new random map (test), made from the settings on the right." : FixedMapGame.Describe() + ".");
-            _optResources.Set(choices.Select(f => Settlements.ResourceBoost.Label(f) + (f == 1f ? " (the game's own)" : "")).ToList(), resources, host, inLobby,
-                Session.ResourceFactor == 1f ? "Income, storage and start stock as in the game."
-                    : "Income, storage, food, energy, workers and start stock x" + Factor(Session.ResourceFactor) + ".");
-            _optVeterancy.Set(new[] { "Normal", "Expert (5 ranks)" }, Session.ExpertVeterancy ? 1 : 0, host, inLobby,
-                Session.ExpertVeterancy ? "Army units climb 5 ranks with kills, each much harder to reach, each with a big bonus. Chevrons show the rank."
-                    : "Veterans as in the game: one rank.");
+            _optStart.Set(new[] { FixedMapGame.Title + " 맵", "저장된 게임 이어하기" }, Session.Mode == "save" ? 1 : 0, host, inLobby,
+                Session.Mode == "save" ? "멀티플레이 저장 폴더의 게임을 이어서 합니다 (오른쪽 목록)."
+                    : newMap ? "오른쪽 설정으로 만드는 새 무작위 맵 (테스트용)." : FixedMapGame.Describe() + ".");
+            _optResources.Set(choices.Select(f => Settlements.ResourceBoost.Label(f) + (f == 1f ? " (게임 기본)" : "")).ToList(), resources, host, inLobby,
+                Session.ResourceFactor == 1f ? "수입, 저장량, 시작 자원이 게임 그대로입니다."
+                    : "수입, 저장량, 식량, 에너지, 일꾼, 시작 자원 x" + Factor(Session.ResourceFactor) + ".");
+            _optVeterancy.Set(new[] { "기본", "전문가 (5계급)" }, Session.ExpertVeterancy ? 1 : 0, host, inLobby,
+                Session.ExpertVeterancy ? "군대 유닛이 처치로 5계급까지 오릅니다. 계급이 오를수록 훨씬 어렵고 보너스가 큽니다. 계급장으로 표시됩니다."
+                    : "베테랑은 게임 그대로: 한 계급.");
             bool mapRows = inLobby && newMap;
             _optMap.Set(themes.Select(NewMapGame.ThemeName).ToList(), Math.Max(0, themes.IndexOf(m.Theme)), host, mapRows, NewMapGame.ThemeDescription(m.Theme));
             _optSize.Set(NewMapGame.Sizes.Select(s => s.Label + " (" + s.Cells + ")").ToList(), size, host, mapRows,
-                cells + " x " + cells + " cells" + (size == 0 ? ", the game's own size." : size == 1 ? ": room for every settlement." : ": the largest map, the heaviest for the PC."));
+                cells + " x " + cells + " 칸" + (size == 0 ? ", 게임 기본 크기." : size == 1 ? ": 모든 정착지가 들어갈 공간." : ": 가장 큰 맵, PC 부담이 가장 큽니다."));
             _optDays.Set(NewMapGame.Durations.Select(d => d.Label).ToList(), m.Duration, host, mapRows,
-                "The final swarm comes at the end of day " + NewMapGame.Durations[m.Duration].Label.Split(' ')[0] + ".");
+                "마지막 웨이브는 " + NewMapGame.DurationDays(m.Duration) + "일째 끝에 옵니다.");
             _optInfected.Set(NewMapGame.InfectedLevels.Select(l => l.Label).ToList(), m.Infected, host, mapRows,
-                "Zombies on the map: " + (NewMapGame.InfectedLevels[m.Infected].Factor * 100f).ToString("0") + "% of the game's base number (\"high\" = 100%).");
+                "맵의 좀비: 게임 기본 수의 " + (NewMapGame.InfectedLevels[m.Infected].Factor * 100f).ToString("0") + "% (\"많음\" = 100%).");
         }
 
         private static void Refresh()
@@ -919,8 +943,8 @@ namespace TABMultiplayer.UI
                     _statusBeforeSearch = string.IsNullOrEmpty(Session.Status) ? "" : Session.Status.TrimEnd('.') + ". ";
                     Search();
                 }
-                _scopeBox.Set(new[] { "LAN / internet", "This PC only" }, _hostOnNetwork ? 0 : 1, true, true);
-                _steamBox.Set(SteamNet.Ready ? new[] { "Friends only", "Public (anyone can find it)", "Off" } : new[] { "Steam not available" },
+                _scopeBox.Set(new[] { "LAN / 인터넷", "이 PC만" }, _hostOnNetwork ? 0 : 1, true, true);
+                _steamBox.Set(SteamNet.Ready ? new[] { "친구만", "공개 (누구나 찾을 수 있음)", "끔" } : new[] { "스팀 사용 불가" },
                     !SteamNet.Ready ? 0 : _steamKind == SteamNet.LobbyKind.FriendsOnly ? 0 : _steamKind == SteamNet.LobbyKind.Public ? 1 : 2, SteamNet.Ready, true);
                 _inviteButton.Visible = Session.Current == Session.Phase.Lobby && SteamNet.InLobby;
                 if (Session.IsHost) // a chosen save sets its own multiplier; the lobby shows the session's options
@@ -933,9 +957,9 @@ namespace TABMultiplayer.UI
                 if (Session.Current == Session.Phase.Connecting) _findStatus.Text = Session.Status;
                 else if (Session.Current == Session.Phase.Idle && !string.IsNullOrEmpty(Session.Status)) _findStatus.Text = Session.Status;
 
-                _lobbyTitle.Text = !inLobby ? "Not in a lobby: find or host a game first."
-                    : Session.IsHost ? "Your lobby (port " + Session.TcpPort + (Session.HasPassword ? ", password" : "") + ", " + (BuildInfo.Release ?? "build " + BuildInfo.Id) + ")"
-                    : "Lobby of " + Session.Slots[0].Name + " (you are player " + Session.LocalPlayer + ")";
+                _lobbyTitle.Text = !inLobby ? "방에 들어가 있지 않음: 먼저 방을 찾거나 만드세요."
+                    : Session.IsHost ? "내 방 (포트 " + Session.TcpPort + (Session.HasPassword ? ", 비밀번호" : "") + ", " + BuildText(BuildInfo.Release ?? "build-" + BuildInfo.Id) + ")"
+                    : Session.Slots[0].Name + "의 방 (나는 " + Session.LocalPlayer + "번 플레이어)";
                 bool ownStrongholds = Session.Mode == "map"; // every player their own settlement: no choice
                 _teamHeader.Visible = Session.SettlementsOn && !ownStrongholds;
                 int settlements = SettlementChoices();
@@ -943,24 +967,24 @@ namespace TABMultiplayer.UI
                 {
                     Session.Slot s = Session.Slots[i];
                     bool me = inLobby && s.Player == Session.LocalPlayer;
-                    _slotName[i].Text = !inLobby ? "" : s.Taken ? s.Name + (me ? " (you)" : "") + (s.Player == 1 ? " [host]" : "") : s.Open ? "(open)" : "(closed)";
+                    _slotName[i].Text = !inLobby ? "" : s.Taken ? s.Name + (me ? " (나)" : "") + (s.Player == 1 ? " [방장]" : "") : s.Open ? "(열림)" : "(닫힘)";
                     _slotName[i].ColorHue = s.Taken ? SlotColors[s.Color % SlotColors.Length] : Color.Gray;
-                    _slotColor[i].Set(Session.ColorNames, s.Color % Session.ColorNames.Length, me, inLobby && s.Taken);
+                    _slotColor[i].Set(Enumerable.Range(0, Session.ColorNames.Length).Select(ColorText).ToList(), s.Color % Session.ColorNames.Length, me, inLobby && s.Taken);
                     // Phase C: the same number = a shared settlement.
-                    _slotTeam[i].Set(Enumerable.Range(1, Math.Max(settlements, s.Team)).Select(n => "No. " + n).ToList(), Math.Max(0, s.Team - 1), me,
+                    _slotTeam[i].Set(Enumerable.Range(1, Math.Max(settlements, s.Team)).Select(n => n + "번").ToList(), Math.Max(0, s.Team - 1), me,
                         inLobby && s.Taken && Session.SettlementsOn && !ownStrongholds);
-                    _slotReady[i].Text = inLobby && s.Taken ? (s.Player == 1 ? "host" : s.Ready ? "ready" : "not ready") : "";
+                    _slotReady[i].Text = inLobby && s.Taken ? (s.Player == 1 ? "방장" : s.Ready ? "준비 완료" : "준비 안 됨") : "";
                     _slotReady[i].ColorHue = s.Ready ? Color.LightGreen : Color.Salmon;
                     bool hostAction = inLobby && Session.IsHost && s.Player != 1;
                     _slotAction[i].Visible = hostAction;
-                    if (hostAction) SetText(_slotAction[i], s.Taken ? "Kick" : s.Open ? "Close slot" : "Open slot");
+                    if (hostAction) SetText(_slotAction[i], s.Taken ? "내보내기" : s.Open ? "자리 닫기" : "자리 열기");
                 }
                 bool newMap = Session.Mode == "newmap";
                 bool hostControls = inLobby && Session.IsHost;
                 // New map: four settings (map, size, days, infected). A save: the host's list in their place, or its name for clients.
                 RefreshOptions(inLobby, newMap);
                 bool isSave = Session.Mode == "save";
-                _saveText.Text = inLobby && Session.Mode == "map" ? "Map: " + FixedMapGame.Title + " (512 x 512)" :inLobby && isSave && !hostControls ? "Save: " + (string.IsNullOrEmpty(Session.SaveName) ? "(none chosen)" : Session.SaveName) : "";
+                _saveText.Text = inLobby && Session.Mode == "map" ? "맵: " + FixedMapGame.Title + " (512 x 512)" :inLobby && isSave && !hostControls ? "저장된 게임: " + (string.IsNullOrEmpty(Session.SaveName) ? "(선택 안 됨)" : Session.SaveName) : "";
                 _mapDetails.Text = "";
                 _saves.Visible = hostControls && isSave;
                 if (hostControls)
@@ -984,14 +1008,14 @@ namespace TABMultiplayer.UI
                     if (Session.IsHost)
                     {
                         string why = Session.CannotStartReason();
-                        _readyStartButton.Text = "Start game";
-                        _lobbyStatus.Text = why ?? "Everyone is ready.";
+                        _readyStartButton.Text = "게임 시작";
+                        _lobbyStatus.Text = why ?? "모두 준비되었습니다.";
                     }
                     else
                     {
                         bool ready = Session.Slots[Session.LocalPlayer - 1].Ready;
-                        _readyStartButton.Text = ready ? "Not ready" : "Ready";
-                        _lobbyStatus.Text = ready ? "Waiting for the host to start." : "Press Ready when you are.";
+                        _readyStartButton.Text = ready ? "준비 취소" : "준비 완료";
+                        _lobbyStatus.Text = ready ? "방장이 시작하기를 기다리는 중입니다." : "준비되면 준비 완료를 누르세요.";
                     }
                 }
                 else _lobbyStatus.Text = "";

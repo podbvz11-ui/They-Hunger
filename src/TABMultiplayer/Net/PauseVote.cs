@@ -98,7 +98,7 @@ namespace TABMultiplayer.Net
                             Yes.Clear();
                             Yes.Add(player);
                             Request.Restart();
-                            Show("Player " + player + " wants to pause. Press Space to agree.");
+                            Show("플레이어 " + player + "이(가) 일시정지를 원합니다. 동의하려면 스페이스를 누르세요.", "Player " + player + " wants to pause. Press Space to agree.");
                         }
                         CheckAllAgreed();
                         break;
@@ -108,12 +108,12 @@ namespace TABMultiplayer.Net
                         CheckAllAgreed();
                         break;
                     case "RESUME":
-                        if (Paused) Apply(false, "Player " + player + " resumed the game.");
+                        if (Paused) Apply(false, "플레이어 " + player + "이(가) 게임을 계속했습니다.", "Player " + player + " resumed the game.");
                         break;
                     case "SAVED": // PAUSE|SAVED|1|<save name>: the host saved (Save and Exit saves before it leaves)
                         _hostSave = p.Length > 3 ? p[3] : "";
                         Log.Info("PauseVote: the host saved the game as '" + _hostSave + "'");
-                        if (DeterministicClock.Ticks > 0 && !_ending) Show("The host saved the game as '" + _hostSave + "'.");
+                        if (DeterministicClock.Ticks > 0 && !_ending) Show("방장이 게임을 '" + _hostSave + "'(으)로 저장했습니다.", "The host saved the game as '" + _hostSave + "'.");
                         break;
                 }
             });
@@ -152,18 +152,21 @@ namespace TABMultiplayer.Net
         {
             MainThread.Enqueue(() =>
             {
-                string who = player == 1 ? "The host" : "Player " + player;
+                string who = player == 1 ? "방장이" : "플레이어 " + player + "이(가)"; // with its particle
+                string whoLog = player == 1 ? "The host" : "Player " + player;
                 if (Lockstep.PeerGone)
                 {
                     ClearRequest();
-                    string alone = Paused ? "Press Space to continue on your own." : "You continue on your own.";
+                    string alone = Paused ? "혼자 계속하려면 스페이스를 누르세요." : "혼자 계속합니다.";
+                    string aloneLog = Paused ? "Press Space to continue on your own." : "You continue on your own.";
                     if (player == 1 && !string.IsNullOrEmpty(_hostSave))
-                        Show("The host saved as '" + _hostSave + "' and left (continue together later: Host game, that save). " + alone);
+                        Show("방장이 '" + _hostSave + "'(으)로 저장하고 나갔습니다 (나중에 함께 계속하려면: 방 만들기, 그 저장 파일). " + alone,
+                             "The host saved as '" + _hostSave + "' and left (continue together later: Host game, that save). " + aloneLog);
                     else
-                        Show(who + " left the game. " + alone);
+                        Show(who + " 게임을 나갔습니다. " + alone, whoLog + " left the game. " + aloneLog);
                     return;
                 }
-                Show(who + " left the game. The others continue.");
+                Show(who + " 게임을 나갔습니다. 나머지 플레이어는 계속합니다.", whoLog + " left the game. The others continue.");
                 if (_requester == player) ClearRequest();
                 else CheckAllAgreed();
             });
@@ -175,7 +178,7 @@ namespace TABMultiplayer.Net
             List<int> active = Lockstep.ActivePlayers();
             if (active.Count == 0 || !active.All(Yes.Contains)) return;
             ClearRequest();
-            Apply(true, "Game paused: all players agreed. Press Space to resume.");
+            Apply(true, "일시정지: 모든 플레이어가 동의했습니다. 계속하려면 스페이스를 누르세요.", "Game paused: all players agreed. Press Space to resume.");
         }
 
         // ---------------- main thread ----------------
@@ -190,7 +193,7 @@ namespace TABMultiplayer.Net
             ShowDeferred();
             if (_requester != 0 && Request.Elapsed.TotalSeconds > RequestTimeoutSec)
             {
-                if (_requester == Me) Show("Pause request expired: not every player agreed.");
+                if (_requester == Me) Show("일시정지 요청이 만료되었습니다: 모든 플레이어가 동의하지 않았습니다.", "Pause request expired: not every player agreed.");
                 ClearRequest();
             }
             CheckTestTrigger();
@@ -231,26 +234,28 @@ namespace TABMultiplayer.Net
             if (Paused)
             {
                 Lockstep.SendControl("PAUSE|RESUME|" + Me);
-                Apply(false, "You resumed the game.");
+                Apply(false, "게임을 계속합니다.", "You resumed the game.");
                 return;
             }
             if (_requester != 0 && _requester != Me)
             {
-                if (Yes.Contains(Me)) { Show("Waiting for the other players to agree..."); return; }
+                if (Yes.Contains(Me)) { Show("다른 플레이어들의 동의를 기다리는 중...", "Waiting for the other players to agree..."); return; }
                 Yes.Add(Me);
                 Lockstep.SendControl("PAUSE|YES|" + Me);
                 CheckAllAgreed();
-                if (!Paused) Show("You agreed to pause. Waiting for the other players...");
+                if (!Paused) Show("일시정지에 동의했습니다. 다른 플레이어들을 기다리는 중...", "You agreed to pause. Waiting for the other players...");
                 return;
             }
             if (_requester == Me)
             {
-                Show("Waiting for the other players to agree to the pause (" + Yes.Count + " of " + Lockstep.ActivePlayers().Count + ")...");
+                int agreed = Yes.Count, all = Lockstep.ActivePlayers().Count;
+                Show("다른 플레이어들의 일시정지 동의를 기다리는 중 (" + agreed + "/" + all + ")...",
+                     "Waiting for the other players to agree to the pause (" + agreed + " of " + all + ")...");
                 return;
             }
             if (_requestsUsed >= RequestsPerPlayer)
             {
-                Show("No pause requests left (" + RequestsPerPlayer + " per game).");
+                Show("남은 일시정지 요청이 없습니다 (게임당 " + RequestsPerPlayer + "번).", "No pause requests left (" + RequestsPerPlayer + " per game).");
                 return;
             }
             _requestsUsed++;
@@ -260,10 +265,10 @@ namespace TABMultiplayer.Net
             Yes.Add(Me);
             Request.Restart();
             Lockstep.SendControl("PAUSE|REQ|" + Me + "|" + left);
-            Show("Pause requested (" + left + " left). Waiting for the other players to agree...");
+            Show("일시정지를 요청했습니다 (" + left + "번 남음). 다른 플레이어들의 동의를 기다리는 중...", "Pause requested (" + left + " left). Waiting for the other players to agree...");
         }
 
-        private static void Apply(bool paused, string message)
+        private static void Apply(bool paused, string message, string log = null)
         {
             Paused = paused;
             DXGame game = DXGame.Current;
@@ -277,14 +282,15 @@ namespace TABMultiplayer.Net
                 }
                 finally { _direct = false; }
             }
-            Show(message);
+            Show(message, log);
         }
 
         private static readonly List<string> Deferred = new List<string>();
 
-        private static void Show(string message)
+        /// <param name="log">The English text for the log (test-programme.ps1 reads some of these lines); null = the shown text.</param>
+        private static void Show(string message, string log = null)
         {
-            Log.Info("PauseVote: " + message);
+            Log.Info("PauseVote: " + (log ?? message));
             // Not while LoadLevel builds the level's GUI on the loading thread (see DeterminismTest.LevelReady).
             if (!DeterminismTest.LevelReady) { Deferred.Add(message); return; }
             try { ZXSystem_GameLevel.get_Current()?.ShowMessage(message, Color.Gold, MessageMs); }

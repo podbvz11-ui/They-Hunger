@@ -28,6 +28,9 @@ namespace TABMultiplayer.Settlements
     {
         public const int MinStrongholdCells = 400;
 
+        /// <summary>How far (cells) the Command Center keeps from trees and minerals when the stronghold allows it.</summary>
+        private const int ResourceMargin = 6;
+
         /// <summary>The game is a They Hunger map game (also a resumed save of one).</summary>
         public static bool Enabled
         {
@@ -163,6 +166,8 @@ namespace TABMultiplayer.Settlements
         /// Where the Command Center and a ring of one free cell fit, as far from the stronghold's entrances as the room
         /// allows (user, 2026-12-10: "not in the entrance, as far from it as possible"): the most steps inside the room
         /// from any entrance cell to the nearest cell of the Command Center. Ties: nearest the room's middle.
+        /// First, though, it keeps up to ResourceMargin cells away from trees and minerals (user, 2026-12-10: the Command
+        /// Center must not take the place of a sawmill or a quarry): the farthest such distance the room allows wins.
         /// </summary>
         private static Point? Spot(RoomMap r, int room, DXEntity cc)
         {
@@ -179,9 +184,38 @@ namespace TABMultiplayer.Settlements
                 foreach (var q in new[] { new Point(p.X + 1, p.Y), new Point(p.X - 1, p.Y), new Point(p.X, p.Y + 1), new Point(p.X, p.Y - 1) })
                     if (inRoom.Contains(q) && !steps.ContainsKey(q)) { steps[q] = d; queue.Enqueue(q); }
             }
+            // Chebyshev distance to the nearest tree or mineral cell, around the room only.
+            int n = r.Level.NCells;
+            Rectangle box = Rectangle.FromLTRB(cells.Min(p => p.X) - ResourceMargin - 1, cells.Min(p => p.Y) - ResourceMargin - 1,
+                                               cells.Max(p => p.X) + ResourceMargin + 2, cells.Max(p => p.Y) + ResourceMargin + 2);
+            box.Intersect(new Rectangle(0, 0, n, n));
+            var resDist = new int[box.Width, box.Height];
+            var resQueue = new Queue<Point>();
+            for (int x = box.Left; x < box.Right; x++)
+                for (int y = box.Top; y < box.Bottom; y++)
+                {
+                    ZXMapLayerObjectType o = r.Drawer.LayerObjects[x, y];
+                    bool resource = o == ZXMapLayerObjectType.Tree || o == ZXMapLayerObjectType.MineralGold
+                                    || o == ZXMapLayerObjectType.MineralStone || o == ZXMapLayerObjectType.MineralIron;
+                    resDist[x - box.X, y - box.Y] = resource ? 0 : int.MaxValue;
+                    if (resource) resQueue.Enqueue(new Point(x, y));
+                }
+            while (resQueue.Count > 0)
+            {
+                Point p = resQueue.Dequeue();
+                int d = resDist[p.X - box.X, p.Y - box.Y] + 1;
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        int x = p.X + dx, y = p.Y + dy;
+                        if (!box.Contains(x, y) || resDist[x - box.X, y - box.Y] <= d) continue;
+                        resDist[x - box.X, y - box.Y] = d;
+                        resQueue.Enqueue(new Point(x, y));
+                    }
+            }
             PointF c = r.Centres[room];
             Point? best = null;
-            int bestSteps = -1;
+            int bestSteps = -1, bestFree = -1;
             float bestCentre = float.MaxValue;
             foreach (Point p in cells)
             {
@@ -201,15 +235,21 @@ namespace TABMultiplayer.Settlements
                 for (int x = area.Left; x < area.Right; x++)
                     for (int y = area.Top; y < area.Bottom; y++)
                         near = Math.Min(near, steps.TryGetValue(new Point(x, y), out int s) ? s : 0);
+                int free = ResourceMargin;
+                for (int x = area.Left; x < area.Right; x++)
+                    for (int y = area.Top; y < area.Bottom; y++)
+                        if (box.Contains(x, y)) free = Math.Min(free, resDist[x - box.X, y - box.Y]);
                 float centre = (p.X - c.X) * (p.X - c.X) + (p.Y - c.Y) * (p.Y - c.Y);
-                if (near > bestSteps || (near == bestSteps && centre < bestCentre))
+                if (free > bestFree || (free == bestFree && (near > bestSteps || (near == bestSteps && centre < bestCentre))))
                 {
                     best = p;
+                    bestFree = free;
                     bestSteps = near;
                     bestCentre = centre;
                 }
             }
-            if (best.HasValue) Log.Info("Founding: Command Center spot " + best.Value + " is " + bestSteps + " steps from the nearest entrance");
+            if (best.HasValue) Log.Info("Founding: Command Center spot " + best.Value + " is " + bestSteps + " steps from the nearest entrance, "
+                                        + bestFree + " cells from trees and minerals");
             return best;
         }
 
@@ -241,14 +281,14 @@ namespace TABMultiplayer.Settlements
             if (room < 0)
             {
                 Log.Info("Founding: settlement " + s + "'s unit at " + unit.Cell + " is not in a stronghold");
-                Tell("Lead your unit into a stronghold (a grass area) first.");
+                Tell("먼저 유닛을 명당(풀밭)으로 데려가세요.");
                 return;
             }
             int taken = TakenBy(r, room);
             if (taken > 0)
             {
                 Log.Info("Founding: the stronghold at " + Point.Round(r.Centres[room]) + " is settlement " + taken + "'s");
-                Tell("This stronghold already has a Command Center. Find a free one.");
+                Tell("이 명당에는 이미 본부가 있습니다. 비어 있는 명당을 찾으세요.");
                 return;
             }
             CommandCenter cc;
@@ -262,7 +302,7 @@ namespace TABMultiplayer.Settlements
                 if (!spot.HasValue)
                 {
                     Log.Info("Founding: no room for a Command Center in the stronghold at " + Point.Round(r.Centres[room]));
-                    Tell("There is no free space for a Command Center in this stronghold.");
+                    Tell("이 명당에는 본부를 지을 빈자리가 없습니다.");
                     return;
                 }
                 cc.Cell = spot.Value;
@@ -282,11 +322,11 @@ namespace TABMultiplayer.Settlements
                      + " cells around " + Point.Round(r.Centres[room]) + " at tick " + DeterministicClock.Ticks + " (unit #" + unitId + " is gone); " + Settlements.Summary());
             if (own == s)
             {
-                Message("Command Center founded: this stronghold is yours.", Color.YellowGreen);
+                Message("본부를 건설했습니다: 이 명당은 이제 내 것입니다.", Color.YellowGreen);
                 try { level?.CenterCameraAtCell(cc.Cell, 30); } catch { }
                 _selectCc = cc; // selected by the UI (Frame), after the order's own selection is back
             }
-            else if (own > 0) Message("Settlement " + s + " founded its Command Center.", Color.LightGray);
+            else if (own > 0) Message(s + "번 정착지가 본부를 건설했습니다.", Color.LightGray);
         }
 
         private static void Message(string text, Color color)
@@ -355,7 +395,7 @@ namespace TABMultiplayer.Settlements
                 CSelectable.UnSelectAll();
                 CSelectable sel = unit.get_CSelectable();
                 if (sel != null) sel.Selected = true;
-                Message("Lead your unit into a free stronghold (a grass area), then press \"Found Command Center\".", Color.Gold);
+                Message("유닛을 비어 있는 명당(풀밭)으로 데려간 뒤 \"본부 건설\"을 누르세요.", Color.Gold);
                 Log.Info("Founding: settlement " + own + "'s start unit #" + unit.ID + " at " + unit.Cell + " selected; camera " + level?.Scene.CameraArea);
             }
             catch (Exception ex) { Log.Error("Founding: start hint failed", ex); }
@@ -370,6 +410,8 @@ namespace TABMultiplayer.Settlements
                 Log.Info("Founding: test kills settlement " + Count + "'s start unit #" + victim.ID + " at tick " + tick);
                 victim.get_CLife()?.AddDamage(10000000, false, default(ZXDamageType));
             }
+            if (Enabled && tick == (DeterminismTest.CurrentConfig?.TestFarmAtTick ?? 0))
+                FarmFood.Test(DXGame.Current.EntitiesOfType(typeof(CommandCenter)).OfType<CommandCenter>().Where(c => !c.Disposed && OwnerOf(c) == 1).Select(c => c.Cell).DefaultIfEmpty(new Point(256, 256)).First());
             int venomAt = DeterminismTest.CurrentConfig?.TestVenomWallAtTick ?? 0;
             if (venomAt > 0 && Enabled)
             {
@@ -529,7 +571,7 @@ namespace TABMultiplayer.Settlements
             if (show == 0) return;
             float unitSize = DXScene.ScreenVirtualUnit;
             ulong id = show;
-            _button = new ZXButtonScreen("Found Command Center")
+            _button = new ZXButtonScreen("본부 건설")
             {
                 TextRenderer = TextTemplates.Interface.get_ButtonGreen(),
                 Height = unitSize * 24f,

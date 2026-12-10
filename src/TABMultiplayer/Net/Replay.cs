@@ -302,7 +302,7 @@ namespace TABMultiplayer.Net
                 {
                     _verified = true;
                     Log.Info("REPLAY VERIFIED: 0 DESYNCS (" + _checked + " state hashes compared, up to tick " + tick + ")");
-                    Session.Post(() => ShowOnScreen("Replay verified: 0 desyncs (" + _checked + " hashes, tick " + tick + ")", System.Drawing.Color.LightGreen));
+                    Session.Post(() => ShowOnScreen("리플레이 검증 완료: 동기화 오류 0건 (해시 " + _checked + "개, 틱 " + tick + ")", System.Drawing.Color.LightGreen));
                 }
                 return;
             }
@@ -325,7 +325,7 @@ namespace TABMultiplayer.Net
             Session.Post(() =>
             {
                 try { PauseVote.SetPausedDirect(DXGame.Current, true); } catch { }
-                ShowOnScreen("REPLAY DESYNC AT TICK " + tick + " (details in TheyHunger.log)", System.Drawing.Color.OrangeRed);
+                ShowOnScreen("리플레이 동기화 오류: 틱 " + tick + " (자세한 내용은 TheyHunger.log)", System.Drawing.Color.OrangeRed);
             });
         }
 

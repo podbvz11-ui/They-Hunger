@@ -20,9 +20,9 @@ namespace TABMultiplayer.UI
 
         /// <summary>The warning itself (also the ui-check command "telescope").</summary>
         internal static void Ask(Action onYes) =>
-            ZXMessageBox.AskYesNo("The Great Telescope",
-                "The Great Telescope reveals the whole map, so every zombie on it is drawn. On very big maps this can cost a lot "
-                + "of frames per second, on every player's PC. At your own risk. Build it anyway?",
+            ZXMessageBox.AskYesNo("거대 망원경",
+                "거대 망원경은 맵 전체를 드러내므로 맵의 모든 좀비가 화면에 그려집니다. 아주 큰 맵에서는 모든 플레이어의 PC에서 "
+                + "초당 프레임이 크게 떨어질 수 있습니다. 위험을 감수해야 합니다. 그래도 건설하시겠습니까?",
                 onYes, null);
 
         [HarmonyPatch(typeof(ZXSystem_GameLevel), nameof(ZXSystem_GameLevel._CommandsManager_OnOptionActivated))]

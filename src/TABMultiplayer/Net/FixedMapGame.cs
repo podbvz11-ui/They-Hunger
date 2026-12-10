@@ -58,7 +58,7 @@ namespace TABMultiplayer.Net
         };
 
         /// <summary>The lobby's line about the map.</summary>
-        public static string Describe() => "512 x 512, strongholds around the zombie base";
+        public static string Describe() => "512 x 512, 좀비 기지를 둘러싼 명당들";
 
         private static string _hash;
 
@@ -130,6 +130,7 @@ namespace TABMultiplayer.Net
                     ZXLevelState.set_Current(new ZXLevelState());
                     ZXLevelState.get_Current().WriteCurrentGameState();
                     game.CurrentGameSystem = DXSystem.Load<ZXSystem_GameLevel>(false);
+                    RemoveWater(level, extension.MapDrawer);
                     NarrowEntrances(level, extension.MapDrawer);
                     PlaceStarts(level, extension.MapDrawer, Math.Max(1, Settlements.Settlements.Count));
                 }
@@ -221,6 +222,72 @@ namespace TABMultiplayer.Net
                 groups.Add(group);
             }
             return groups;
+        }
+
+        /// <summary>
+        /// No water on a They Hunger map (user, 2026-12-10: water is only there for fishing, and food has other sources).
+        /// A pond inside a stronghold becomes grass, a pond in a corridor earth. Where a pond touches both (it was part of
+        /// a stronghold's wall), its cells next to the corridor become rock so the wall keeps no new hole. Level-load scope,
+        /// fixed order: the same on every PC.
+        /// </summary>
+        private static void RemoveWater(DXLevel level, ZXMapDrawer drawer)
+        {
+            int n = level.NCells, ponds = 0, grass = 0, earth = 0, rock = 0;
+            var seen = new bool[n, n];
+            bool Inside(int x, int y) => x >= 0 && y >= 0 && x < n && y < n;
+            bool IsWater(int x, int y) => drawer.LayerTerrain[x, y] == ZXMapLayerTerrainType.Water;
+            bool IsGround(int x, int y, ZXMapLayerTerrainType t) => drawer.LayerTerrain[x, y] == t && drawer.LayerObjects[x, y] != ZXMapLayerObjectType.Mountain;
+            for (int sx = 0; sx < n; sx++)
+                for (int sy = 0; sy < n; sy++)
+                {
+                    if (seen[sx, sy] || !IsWater(sx, sy)) continue;
+                    var pond = new List<Point>();
+                    var queue = new Queue<Point>();
+                    seen[sx, sy] = true;
+                    queue.Enqueue(new Point(sx, sy));
+                    bool touchesGrass = false, touchesEarth = false;
+                    while (queue.Count > 0)
+                    {
+                        Point p = queue.Dequeue();
+                        pond.Add(p);
+                        foreach (var q in new[] { new Point(p.X + 1, p.Y), new Point(p.X - 1, p.Y), new Point(p.X, p.Y + 1), new Point(p.X, p.Y - 1) })
+                        {
+                            if (!Inside(q.X, q.Y)) continue;
+                            if (IsWater(q.X, q.Y))
+                            {
+                                if (!seen[q.X, q.Y]) { seen[q.X, q.Y] = true; queue.Enqueue(q); }
+                            }
+                            else if (IsGround(q.X, q.Y, ZXMapLayerTerrainType.Grass)) touchesGrass = true;
+                            else if (IsGround(q.X, q.Y, ZXMapLayerTerrainType.Earth)) touchesEarth = true;
+                        }
+                    }
+                    ponds++;
+                    foreach (Point p in pond)
+                    {
+                        bool nextToEarth = false;
+                        if (touchesGrass && touchesEarth)
+                            for (int dx = -1; dx <= 1 && !nextToEarth; dx++)
+                                for (int dy = -1; dy <= 1 && !nextToEarth; dy++)
+                                    nextToEarth = Inside(p.X + dx, p.Y + dy) && IsGround(p.X + dx, p.Y + dy, ZXMapLayerTerrainType.Earth);
+                        if (nextToEarth)
+                        {
+                            drawer.LayerTerrain[p.X, p.Y] = ZXMapLayerTerrainType.Earth;
+                            drawer.LayerObjects[p.X, p.Y] = ZXMapLayerObjectType.Mountain;
+                            rock++;
+                        }
+                        else if (touchesGrass)
+                        {
+                            drawer.LayerTerrain[p.X, p.Y] = ZXMapLayerTerrainType.Grass;
+                            grass++;
+                        }
+                        else
+                        {
+                            drawer.LayerTerrain[p.X, p.Y] = ZXMapLayerTerrainType.Earth;
+                            earth++;
+                        }
+                    }
+                }
+            Log.Info("FixedMapGame: " + ponds + " pond(s) removed: " + grass + " cells to grass, " + earth + " to earth, " + rock + " to rock");
         }
 
         /// <summary>

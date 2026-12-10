@@ -57,19 +57,19 @@ namespace TABMultiplayer.UI
         // Labels: [MORE TICKS] or [MORE FPS] says what a choice buys; [STABLE] is the tested, as-the-game choice.
         private static readonly Row[] ThisPc =
         {
-            new Row { Label = "Auto update", Key = "AutoUpdate", Current = c => c.AutoUpdate ? 0 : 1, Choices = new[] {
-                ("true", "On [RECOMMENDED]", "At game start the mod installs a newer release by itself."),
-                ("false", "Off", "No automatic updates: a game with friends on a newer build is refused.") } },
-            new Row { Label = "Game recording", Key = "GameZips", Current = c => c.GameZips ? 0 : 1, Choices = new[] {
-                ("true", "On [RECOMMENDED]", "After every game: a zip with the recording (replay) and the logs, in game-zips."),
-                ("false", "Off", "No zip after a game (the replay and logs are still kept).") } },
+            new Row { Label = "자동 업데이트", Key = "AutoUpdate", Current = c => c.AutoUpdate ? 0 : 1, Choices = new[] {
+                ("true", "켬 [권장]", "게임을 시작할 때 모드가 새 버전을 알아서 설치합니다."),
+                ("false", "끔", "자동 업데이트 없음: 친구가 더 새 빌드면 함께 플레이할 수 없습니다.") } },
+            new Row { Label = "게임 기록", Key = "GameZips", Current = c => c.GameZips ? 0 : 1, Choices = new[] {
+                ("true", "켬 [권장]", "게임이 끝날 때마다 기록(리플레이)과 로그를 zip으로 game-zips에 남깁니다."),
+                ("false", "끔", "게임 후 zip을 만들지 않습니다 (리플레이와 로그는 그대로 남습니다).") } },
         };
 
         private static readonly Row[] Simulation =
         {
-            new Row { Label = "Debug logs", Key = "DebugLogs", Current = c => c.DebugLogs ? 1 : 0, Choices = new[] {
-                ("false", "Off [MORE TICKS]", "No recording per tick, the lightest load. The game zip still has the replay and logs."),
-                ("true", "On [FEWER TICKS]", "Every PC records every tick's state (to find a desync). Costs 15-20 ms per tick and hundreds of MB.") } },
+            new Row { Label = "디버그 로그", Key = "DebugLogs", Current = c => c.DebugLogs ? 1 : 0, Choices = new[] {
+                ("false", "끔 [틱 더 많이]", "틱마다 기록하지 않아 가장 가볍습니다. 게임 zip에는 리플레이와 로그가 그대로 들어갑니다."),
+                ("true", "켬 [틱 더 적게]", "모든 PC가 매 틱의 상태를 기록합니다 (동기화 오류 추적용). 틱마다 15-20 ms와 수백 MB가 듭니다.") } },
         };
 
         /// <summary>The settings rows on a tab page: in the game's Options window and in the Multiplayer window (user, 2026-12-02).</summary>
@@ -122,16 +122,16 @@ namespace TABMultiplayer.UI
             }
 
             float top = u * 5f;
-            Title("This PC", 0, top);
-            Title("Game (host's choice)", x2, top);
+            Title("이 PC", 0, top);
+            Title("게임 (방장이 정함)", x2, top);
             float y1 = Column(ThisPc, 0, top + u * 32f);
             float y2 = Column(Simulation, x2, top + u * 32f);
 
             var hostNote = new DXTextObject
             {
                 TextRenderer = TextTemplates.Interface.get_Normal().GetNewStyle(null, ContentAlignment.TopLeft),
-                Text = "These must be the same for everyone: when you host, yours go to every player "
-                       + "of the game. A joining player's own choice here does not count.",
+                Text = "이 설정은 모두가 같아야 합니다: 내가 방장이면 내 설정이 게임의 모든 플레이어에게 "
+                       + "적용됩니다. 참가한 플레이어의 설정은 쓰이지 않습니다.",
                 MouseClickInteractionEnabled = false,
                 ColorHue = Color.LightGray,
             };
@@ -143,7 +143,7 @@ namespace TABMultiplayer.UI
             var note = new DXTextObject
             {
                 TextRenderer = TextTemplates.Interface.get_Normal().GetNewStyle(null, ContentAlignment.TopLeft),
-                Text = "Changes apply from the next game. Map, mode and resources are chosen by the host in the lobby.",
+                Text = "바꾼 설정은 다음 게임부터 적용됩니다. 맵, 모드, 자원은 방장이 방에서 정합니다.",
                 MouseClickInteractionEnabled = false,
                 ColorHue = Color.LightGray,
             };
@@ -157,21 +157,21 @@ namespace TABMultiplayer.UI
             var zipLabel = new DXTextObject
             {
                 TextRenderer = TextTemplates.Interface.get_Normal().GetNewStyle(null, ContentAlignment.MiddleLeft),
-                Text = "Copy game zips to",
+                Text = "게임 zip 복사 위치",
                 MouseClickInteractionEnabled = false,
             };
             zipLabel.Width = labelW;
             zipLabel.Height = u * 22f;
             zipLabel.Location = new PointF(x2, yz);
             c.AddObject(zipLabel);
-            var zipField = new TextField(colW - labelW, u * 22f, Config.Load(ModEntry.DataPath).GameZipFolder ?? "", "folder, e.g. W:\\ (empty: none)") { MaxLength = 120 };
+            var zipField = new TextField(colW - labelW, u * 22f, Config.Load(ModEntry.DataPath).GameZipFolder ?? "", "폴더, 예: W:\\ (비우면 안 함)") { MaxLength = 120 };
             zipField.Object.Location = new PointF(x2 + labelW, yz);
             c.AddObject(zipField.Object);
             zipField.ChangedText += f => Config.SetValue(ModEntry.DataPath, "GameZipFolder", f.Value);
             var zipNote = new DXTextObject
             {
                 TextRenderer = TextTemplates.Interface.get_Normal().GetNewStyle(null, ContentAlignment.TopLeft),
-                Text = "Every game zip is kept in " + (ModEntry.IsWorkshopCopy ? "Documents\\My Games\\They Are Billions\\TheyHunger" : "Mods\\TheyHunger") + "\\game-zips and also copied here (for example a network drive).",
+                Text = "모든 게임 zip은 " + (ModEntry.IsWorkshopCopy ? "Documents\\My Games\\They Are Billions\\TheyHunger" : "Mods\\TheyHunger") + "\\game-zips에 보관되고, 여기에도 복사됩니다 (예: 네트워크 드라이브).",
                 MouseClickInteractionEnabled = false,
                 ColorHue = Color.LightGray,
             };
@@ -185,21 +185,21 @@ namespace TABMultiplayer.UI
             var liveLabel = new DXTextObject
             {
                 TextRenderer = TextTemplates.Interface.get_Normal().GetNewStyle(null, ContentAlignment.MiddleLeft),
-                Text = "Live logs to",
+                Text = "실시간 로그 위치",
                 MouseClickInteractionEnabled = false,
             };
             liveLabel.Width = labelW;
             liveLabel.Height = u * 22f;
             liveLabel.Location = new PointF(x2, yl);
             c.AddObject(liveLabel);
-            var liveField = new TextField(colW - labelW, u * 22f, Config.Load(ModEntry.DataPath).LiveLogFolder ?? "", "folder, or off (empty: auto)") { MaxLength = 120 };
+            var liveField = new TextField(colW - labelW, u * 22f, Config.Load(ModEntry.DataPath).LiveLogFolder ?? "", "폴더, 또는 off (비우면 자동)") { MaxLength = 120 };
             liveField.Object.Location = new PointF(x2 + labelW, yl);
             c.AddObject(liveField.Object);
             liveField.ChangedText += f => Config.SetValue(ModEntry.DataPath, "LiveLogFolder", f.Value);
             var liveNote = new DXTextObject
             {
                 TextRenderer = TextTemplates.Interface.get_Normal().GetNewStyle(null, ContentAlignment.TopLeft),
-                Text = "Host: the other players' logs and one merged log per game are written here while you play (local copy in client-logs). Empty: the zip folder above, else W:\\.",
+                Text = "방장: 플레이하는 동안 다른 플레이어들의 로그와 게임마다 합친 로그 하나를 여기에 씁니다 (내 PC 사본은 client-logs). 비우면 위의 zip 폴더, 없으면 W:\\.",
                 MouseClickInteractionEnabled = false,
                 ColorHue = Color.LightGray,
             };

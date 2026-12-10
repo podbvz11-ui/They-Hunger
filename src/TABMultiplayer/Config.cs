@@ -267,6 +267,9 @@ namespace TABMultiplayer
         /// <summary>Test only: TestVenomWallAtTick picks a spot where the game's own sight check sees through the rock.</summary>
         public bool TestVenomGap { get; private set; }
 
+        /// <summary>Test only (They Hunger map): at this tick, log whether a farm can stand on bare ground and its food.</summary>
+        public int TestFarmAtTick { get; private set; }
+
         /// <summary>Test only: the Tab player overview is always shown (and logged).</summary>
         public bool TestPlayerOverview { get; private set; }
 
@@ -728,6 +731,7 @@ RestoreSaveOnStart =
                 config.TestVenomWallAtTick = GetInt(values, "TestVenomWallAtTick", 0);
                 config.TestNoWallSight = GetBool(values, "TestNoWallSight", false);
                 config.TestVenomGap = GetBool(values, "TestVenomGap", false);
+                config.TestFarmAtTick = GetInt(values, "TestFarmAtTick", 0);
                 config.TestPlayerOverview = GetBool(values, "TestPlayerOverview", false);
                 config.TestViewAllyAtTick = GetInt(values, "TestViewAllyAtTick", 0);
                 config.TestWaveAtTick = GetInt(values, "TestWaveAtTick", 0);

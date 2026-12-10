@@ -1031,7 +1031,7 @@ namespace TABMultiplayer.Net
                               + DesyncWhatNext(live));
                 long t2 = tick; int who = player;
                 if (live == LiveFix.Verdict.NewEpisode) Session.Post(() => Session.ShowLiveFix(t2, who)); // loud: on screen too
-                else if (live == LiveFix.Verdict.Retry && IsHost) Session.Post(() => Session.LiveFixNote(who, false, "the live correction did not hold; trying once more"));
+                else if (live == LiveFix.Verdict.Retry && IsHost) Session.Post(() => Session.LiveFixNote(who, false, "게임 중 보정이 유지되지 않아 한 번 더 시도합니다"));
                 else if (live == LiveFix.Verdict.NotHandled && !_desyncShown)
                 {
                     _desyncShown = true;

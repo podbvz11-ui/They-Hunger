@@ -21,6 +21,8 @@ namespace TABMultiplayer.Settlements
     internal static class Gifts
     {
         public static readonly string[] Names = { "gold", "wood", "stone", "iron", "oil" };
+        /// <summary>The same resources as the player sees them (Names stays English for the log).</summary>
+        private static readonly string[] DisplayNames = { "금", "나무", "돌", "철", "석유" };
         public const int LossPercent = 10;
 
         public static bool Allowed => Settlements.Active && !Settlements.Versus;
@@ -91,8 +93,8 @@ namespace TABMultiplayer.Settlements
                 Log.Info("Gifts: settlement " + from + " sent " + amount + " " + Names[resource] + " to settlement " + to + " (" + arrives + " arrived) at tick " + Determinism.DeterministicClock.Ticks
                          + "; sender " + fromBefore + " -> " + fromAfter + ", receiver " + toBefore + " -> " + Stock(rt, resource));
                 int own = Settlements.SettlementOfPlayer(Net.Lockstep.LocalPlayer);
-                string text = own == from ? "Sent " + amount + " " + Names[resource] + " to settlement " + to + " (" + arrives + " arrive)."
-                    : own == to ? "Settlement " + from + " sent you " + arrives + " " + Names[resource] + "." : null;
+                string text = own == from ? to + "번 정착지에 자원을 보냈습니다: " + DisplayNames[resource] + " " + amount + " (" + arrives + " 도착)."
+                    : own == to ? from + "번 정착지가 자원을 보냈습니다: " + DisplayNames[resource] + " " + arrives + "." : null;
                 if (text != null)
                 {
                     try { ZXSystem_GameLevel.get_Current()?.ShowMessage(text, Color.YellowGreen, 5000); } catch { }
@@ -149,7 +151,7 @@ namespace TABMultiplayer.Settlements
             _title = new DXTextObject
             {
                 TextRenderer = TextTemplates.Interface.get_NormalBig().GetNewStyle(null, ContentAlignment.MiddleCenter),
-                Text = "Send to allies (100, Shift+click 500; " + LossPercent + "% is lost)",
+                Text = "동맹에게 자원 보내기 (100, Shift+클릭 500; " + LossPercent + "% 손실)",
                 MouseClickInteractionEnabled = false,
             };
             _title.Width = Names.Length * (w + gap);
@@ -161,7 +163,7 @@ namespace TABMultiplayer.Settlements
                 for (int r = 0; r < Names.Length; r++)
                 {
                     int target = to, resource = r;
-                    var b = new ZXButtonScreen(Names[r] + " > " + to)
+                    var b = new ZXButtonScreen(DisplayNames[r] + " > " + to)
                     {
                         TextRenderer = TextTemplates.Interface.get_ButtonGreen(),
                         Height = h,

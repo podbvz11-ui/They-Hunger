@@ -233,7 +233,7 @@ namespace TABMultiplayer.Net
             if (ioFailure || result.m_eResult != EResult.k_EResultOK)
             {
                 Log.Error("SteamNet: could not create a lobby (" + result.m_eResult + (ioFailure ? ", IO failure" : "") + ")");
-                Session.Post(() => Session.RaiseChanged("Could not create the Steam lobby (" + result.m_eResult + "). LAN/IP still works."));
+                Session.Post(() => Session.RaiseChanged("스팀 방을 만들 수 없습니다 (" + result.m_eResult + "). LAN/IP는 계속 쓸 수 있습니다."));
                 return;
             }
             var lobby = new CSteamID(result.m_ulSteamIDLobby);
@@ -248,15 +248,16 @@ namespace TABMultiplayer.Net
             SteamFriends.SetRichPresence("connect", "+connect_lobby " + lobby.m_SteamID.ToString(CultureInfo.InvariantCulture));
             _presence = ""; UpdatePresence();
             Log.Info("SteamNet: Steam lobby " + lobby + " created (" + HostedKind + ")");
-            Session.Post(() => Session.RaiseChanged("Steam lobby ready (" + (HostedKind == LobbyKind.Public ? "public" : "friends only") + "). Invite friends with the Steam button."));
+            Session.Post(() => Session.RaiseChanged("스팀 방 준비 완료 (" + (HostedKind == LobbyKind.Public ? "공개" : "친구 전용") + "). 스팀 버튼으로 친구를 초대하세요."));
         }
 
         /// <summary>The game rules that differ from the game's own, short (lobby browser).</summary>
         public static string RulesText()
         {
             var rules = new List<string>();
-            if (Session.ExpertVeterancy) rules.Add("Expert veterancy");
-            if (Math.Abs(Session.ResourceFactor - 1f) > 0.001f) rules.Add("resources x" + Session.ResourceFactor.ToString("0.#", CultureInfo.InvariantCulture));
+            // Display text only (lobby browser on the other PCs; nothing parses it).
+            if (Session.ExpertVeterancy) rules.Add("전문가 베테랑");
+            if (Math.Abs(Session.ResourceFactor - 1f) > 0.001f) rules.Add("자원 x" + Session.ResourceFactor.ToString("0.#", CultureInfo.InvariantCulture));
             return string.Join(", ", rules);
         }
 
@@ -328,8 +329,8 @@ namespace TABMultiplayer.Net
                 int players = Session.Slots.Count(s => s.Taken);
                 int max = Session.Slots.Count(s => s.Taken || s.Open);
                 string status = Session.Current == Session.Phase.InGame
-                    ? "Playing co-op (" + players + " players)"
-                    : "In a co-op lobby (" + players + "/" + max + ")";
+                    ? "협동 플레이 중 (" + players + "명)"
+                    : "협동 방에서 대기 중 (" + players + "/" + max + ")";
                 string key = status + "|" + players;
                 if (key == _presence) return;
                 _presence = key;
@@ -368,7 +369,7 @@ namespace TABMultiplayer.Net
         public static void JoinLobby(CSteamID lobby, string name, string password)
         {
             if (!Ready) return;
-            _joinGen = Session.BeginJoin("the Steam lobby");
+            _joinGen = Session.BeginJoin("스팀 방");
             LeaveLobby();
             _joinName = name;
             _joinPasswordHash = Session.HashPassword(password);
@@ -383,7 +384,7 @@ namespace TABMultiplayer.Net
             if (owner == _me) return; // our own lobby (host)
             if (c.m_EChatRoomEnterResponse != (uint)EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
             {
-                Session.JoinFailed(_joinGen, "Could not enter the Steam lobby (it may be full, closed or gone).");
+                Session.JoinFailed(_joinGen, "스팀 방에 들어갈 수 없습니다 (가득 찼거나 닫혔거나 없어졌을 수 있습니다).");
                 return;
             }
             Lobby = lobby;
@@ -393,7 +394,7 @@ namespace TABMultiplayer.Net
             if (build != BuildInfo.Id)
             {
                 LeaveLobby();
-                Session.JoinFailed(_joinGen, "The host has a different build of They Hunger (" + build + ", you have " + BuildInfo.Id + "). Install the same zip as the host.");
+                Session.JoinFailed(_joinGen, "방장의 They Hunger 빌드가 다릅니다 (방장 " + build + ", 나 " + BuildInfo.Id + "). 방장과 같은 zip을 설치하세요.");
                 return;
             }
             Session.JoinOverLink(_joinGen, _joinName, _joinPasswordHash, (onMessage, onClosed) => NewLink(owner, onMessage, onClosed));

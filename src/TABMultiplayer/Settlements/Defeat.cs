@@ -306,8 +306,8 @@ namespace TABMultiplayer.Settlements
                         Log.Info("Settlements: settlement " + s + Members(s) + " has fallen at tick " + Determinism.DeterministicClock.Ticks
                                  + "; standing: " + string.Join(",", standing.OrderBy(x => x)));
                         string text = s == own
-                            ? "Your settlement has fallen. You can watch the others play on: the whole map is visible now."
-                            : "Settlement " + s + Members(s) + " has fallen.";
+                            ? "내 정착지가 함락되었습니다. 다른 플레이어들의 게임을 계속 지켜볼 수 있습니다: 이제 맵 전체가 보입니다."
+                            : s + "번 정착지" + Members(s) + "가 함락되었습니다.";
                         try { ZXSystem_GameLevel.get_Current()?.ShowMessage(text, Color.OrangeRed, 12000); }
                         catch (Exception ex) { Log.Error("Settlements: could not show the fall message", ex); }
                     }
@@ -318,7 +318,7 @@ namespace TABMultiplayer.Settlements
                         int winner = standing.First();
                         _versusOver = true;
                         Log.Info("Settlements: settlement " + winner + Members(winner) + " wins the versus game at tick " + Determinism.DeterministicClock.Ticks);
-                        try { ZXSystem_GameLevel.get_Current()?.ShowMessage("Settlement " + winner + Members(winner) + " wins!", Color.Gold, 12000); }
+                        try { ZXSystem_GameLevel.get_Current()?.ShowMessage(winner + "번 정착지" + Members(winner) + "가 승리했습니다!", Color.Gold, 12000); }
                         catch { }
                         bool weWon = own == winner;
                         DXGame.Current.InvokeOnStartFrame(() => ZXSystem_GameLevel.get_Current()?.EndGame(weWon));

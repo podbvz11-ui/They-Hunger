@@ -26,7 +26,7 @@ namespace TABMultiplayer.Net
             public float Resources = 1f;
             public readonly List<(int Player, int Color, string Name)> Players = new List<(int, int, string)>();
 
-            public string PlayersText => Players.Count == 0 ? "?" : Players.Count + ": " + string.Join(", ", Players.Select(p => p.Name.Length > 0 ? p.Name : "player " + p.Player));
+            public string PlayersText => Players.Count == 0 ? "?" : Players.Count + ": " + string.Join(", ", Players.Select(p => p.Name.Length > 0 ? p.Name : "플레이어 " + p.Player));
         }
 
         [HarmonyPatch(typeof(ZXGame), nameof(ZXGame.SaveGame))]

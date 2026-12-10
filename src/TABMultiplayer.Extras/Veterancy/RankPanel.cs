@@ -21,7 +21,7 @@ namespace TABMultiplayer.Extras.Veterancy
     /// </summary>
     internal static class RankPanel
     {
-        private static readonly ZXHelp Help = new ZXHelp("Expert veterancy", "");
+        private static readonly ZXHelp Help = new ZXHelp("전문가 베테랑", "");
 
         public static void Patch(Harmony harmony)
         {
@@ -69,25 +69,25 @@ namespace TABMultiplayer.Extras.Veterancy
         /// </summary>
         private static readonly Dictionary<string, string[]> AbilityText = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["Ranger"] = new[] { "Veteran attack", null, "Ghost: 30% of zombie hits only graze it", "Double shot: every shot hits twice", "Deadeye: 15% of its shots kill a small zombie outright" },
-            ["SoldierRegular"] = new[] { "Veteran attack", null, null, "Piercing: bullets go on to 1 zombie behind (60%)", "Grenade launcher: 60 damage around a zombie within 6 cells, every 6 s" },
-            ["Sniper"] = new[] { "Veteran attack", null, null, "Piercing: through up to 3 zombies behind (75%)", "Executioner: a kill gives a free shot at once" },
-            ["Lucifer"] = new[] { null, null, "Burning ground: its flames leave fire for 5 s", null, "Napalm: bigger fire for 10 s, everything hit burns" },
-            ["Thanatos"] = new[] { null, null, "Double salvo", null, "Bombardment: 6 rockets on the densest group, every 10 s" },
-            ["Titan"] = new[] { null, null, "Self repair", "Heavy cannons", "Earthshaker: 150 damage to all zombies within 5 cells, every 8 s" },
-            ["Mutant"] = new[] { null, "Life steal: a quarter of its damage heals it", "Cleave: also hits up to 3 zombies next to the target (60%)", null, "Berserker: below half life +100% damage, +60% attack speed" },
+            ["Ranger"] = new[] { "베테랑 공격", null, "유령: 좀비 공격의 30%가 스치기만 함", "이중 사격: 모든 사격이 두 번 명중", "명사수: 사격의 15%가 작은 좀비를 즉사시킴" },
+            ["SoldierRegular"] = new[] { "베테랑 공격", null, null, "관통: 총알이 뒤의 좀비 1마리까지 관통 (60%)", "유탄 발사기: 6칸 안의 좀비 주변에 피해 60, 6초마다" },
+            ["Sniper"] = new[] { "베테랑 공격", null, null, "관통: 뒤의 좀비 최대 3마리까지 관통 (75%)", "처형자: 처치하면 즉시 추가 사격 1회" },
+            ["Lucifer"] = new[] { null, null, "불타는 땅: 화염이 5초 동안 불을 남김", null, "네이팜: 10초 동안 더 큰 불, 맞은 것은 모두 불탐" },
+            ["Thanatos"] = new[] { null, null, "이중 일제 사격", null, "폭격: 가장 밀집한 무리에 로켓 6발, 10초마다" },
+            ["Titan"] = new[] { null, null, "자가 수리", "중포", "지진: 5칸 안의 모든 좀비에게 피해 150, 8초마다" },
+            ["Mutant"] = new[] { null, "흡혈: 준 피해의 4분의 1만큼 회복", "베기: 대상 옆의 좀비 최대 3마리도 공격 (60%)", null, "광전사: 체력 절반 이하일 때 피해 +100%, 공격 속도 +60%" },
         };
 
         /// <summary>The stat bonus as text ("+30% damage, -33% damage taken"); empty when there is none.</summary>
         private static string Stats(RankBonuses.Bonus b)
         {
             var parts = new List<string>();
-            if (b.Damage > 0) parts.Add("+" + b.Damage + "% damage");
-            if (b.Speed > 0) parts.Add("+" + b.Speed + "% attack speed");
-            if (b.Range > 0) parts.Add("+" + b.Range + " range");
-            if (b.Toughness > 0) parts.Add("-" + b.Toughness + "% damage taken");
-            if (b.Regen > 0) parts.Add("+" + b.Regen + " life/s");
-            if (b.Move > 0) parts.Add("+" + b.Move + "% walk speed");
+            if (b.Damage > 0) parts.Add("피해 +" + b.Damage + "%");
+            if (b.Speed > 0) parts.Add("공격 속도 +" + b.Speed + "%");
+            if (b.Range > 0) parts.Add("사거리 +" + b.Range);
+            if (b.Toughness > 0) parts.Add("받는 피해 -" + b.Toughness + "%");
+            if (b.Regen > 0) parts.Add("초당 체력 +" + b.Regen);
+            if (b.Move > 0) parts.Add("이동 속도 +" + b.Move + "%");
             return string.Join(", ", parts);
         }
 
@@ -121,30 +121,30 @@ namespace TABMultiplayer.Extras.Veterancy
             if (rank >= max)
             {
                 mode = ZXFeatureControl.TMode.Green;
-                text = "ELITE";
-                title = "Rank 5 of 5: elite";
-                sb.Append(name).Append(" has reached the highest rank (").Append(xp).Append(" experience).");
+                text = "정예";
+                title = "5계급 중 5계급: 정예";
+                sb.Append(name).Append(": 최고 계급에 도달했습니다 (경험치 ").Append(xp).Append(").");
             }
             else
             {
                 int from = rank == 0 ? 0 : ExpertVeterancy.Needed(u, rank), to = ExpertVeterancy.Needed(u, rank + 1);
                 int pct = to > from ? Math.Max(0, Math.Min(99, (xp - from) * 100 / (to - from))) : 0;
                 mode = rank == 0 ? ZXFeatureControl.TMode.Yellow : ZXFeatureControl.TMode.Green;
-                text = "R" + rank + " " + pct + "%";
-                title = rank == 0 ? "No rank yet (Expert veterancy)" : "Rank " + rank + " of 5";
-                sb.Append(name).Append(": ").Append(xp).Append(" / ").Append(to).Append(" experience to rank ").Append(rank + 1)
-                  .Append(". Every killed zombie gives its strength as experience.");
+                text = rank + "급 " + pct + "%";
+                title = rank == 0 ? "아직 계급 없음 (전문가 베테랑)" : "5계급 중 " + rank + "계급";
+                sb.Append(name).Append(": ").Append(rank + 1).Append("계급까지 경험치 ").Append(xp).Append(" / ").Append(to)
+                  .Append(". 좀비를 처치하면 그 좀비의 강함만큼 경험치를 얻습니다.");
             }
 
             // Every rank with its threshold and what it gives; the ranks reached are marked.
             for (int r = 1; r <= max; r++)
             {
-                sb.Append('\n').Append(r <= rank ? "[x] " : "[ ] ").Append("Rank ").Append(r).Append(" (").Append(ExpertVeterancy.Needed(u, r)).Append(" xp): ").Append(Adds(type, r));
+                sb.Append('\n').Append(r <= rank ? "[x] " : "[ ] ").Append(r).Append("계급 (경험치 ").Append(ExpertVeterancy.Needed(u, r)).Append("): ").Append(Adds(type, r));
             }
             if (rank > 0 && RankBonuses.TryRanks(type, out RankBonuses.Bonus[] all))
             {
                 string now = Stats(all[Math.Min(rank, all.Length - 1)]);
-                if (now.Length > 0) sb.Append('\n').Append("Now: ").Append(now);
+                if (now.Length > 0) sb.Append('\n').Append("현재: ").Append(now);
             }
             string description = sb.ToString();
             // The open tooltip holds this same ZXHelp object, and OToolTip only redraws when IsEqualTo fails: comparing

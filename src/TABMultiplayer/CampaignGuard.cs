@@ -452,11 +452,11 @@ namespace TABMultiplayer
             MarkSavesSeen(saves);
             var lines = new List<string>();
             if (restored.Count > 0)
-                lines.Add("They Hunger found " + Names(restored.Select(r => r.Name)) + " in " + Sources(restored.Select(r => r.Label))
-                          + " and put " + (restored.Count == 1 ? "it" : "them") + " back into your Saves folder.");
+                lines.Add("They Hunger가 " + Sources(restored.Select(r => r.Label)) + "에서 " + Names(restored.Select(r => r.Name))
+                          + "을(를) 찾아 Saves 폴더로 되돌려 놓았습니다.");
             if (kept.Count > 0)
-                lines.Add((kept.Count == 1 ? "A newer copy of " : "Newer copies of ") + Names(kept.Select(k => k.Name)) + (kept.Count == 1 ? " was" : " were") + " found in " + Sources(kept.Select(k => k.Label))
-                          + ". Your current files were not changed; the copies are in Documents\\My Games\\They Are Billions\\Saves\\" + RecoveredFolderName + ".");
+                lines.Add(Sources(kept.Select(k => k.Label)) + "에서 " + Names(kept.Select(k => k.Name)) + "의 더 최신 사본을 찾았습니다."
+                          + " 현재 파일은 바꾸지 않았습니다. 사본은 Documents\\My Games\\They Are Billions\\Saves\\" + RecoveredFolderName + " 폴더에 있습니다.");
             if (lines.Count > 0)
             {
                 _notice = string.Join("\n\n", lines);
@@ -474,19 +474,19 @@ namespace TABMultiplayer
             var campaigns = list.Where(f => f.EndsWith(".zxcampaign", StringComparison.OrdinalIgnoreCase)).Select(f => "'" + Path.GetFileNameWithoutExtension(f).TrimEnd('~') + "'")
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var parts = new List<string>();
-            if (saves.Count > 0) parts.Add((saves.Count == 1 ? "save " : "saves ") + JoinAnd(Shorten(saves)));
-            if (campaigns.Count > 0) parts.Add((campaigns.Count == 1 ? "campaign " : "campaigns ") + JoinAnd(Shorten(campaigns)));
+            if (saves.Count > 0) parts.Add("저장 파일 " + JoinAnd(Shorten(saves)));
+            if (campaigns.Count > 0) parts.Add("캠페인 " + JoinAnd(Shorten(campaigns)));
             return JoinAnd(parts);
         }
 
         private static string Sources(IEnumerable<string> labels) =>
-            JoinAnd(labels.Select(l => l == "SavedGames-Saves" ? "Saved Games" : l).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+            JoinAnd(labels.Select(l => l == "SavedGames-Saves" ? "저장된 게임(Saved Games) 폴더" : l).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
 
         private static List<string> Shorten(List<string> items) =>
-            items.Count <= 8 ? items : items.Take(8).Concat(new[] { (items.Count - 8) + " more" }).ToList();
+            items.Count <= 8 ? items : items.Take(8).Concat(new[] { "외 " + (items.Count - 8) + "개" }).ToList();
 
         private static string JoinAnd(List<string> items) =>
-            items.Count == 0 ? "" : items.Count == 1 ? items[0] : string.Join(", ", items.Take(items.Count - 1)) + " and " + items[items.Count - 1];
+            items.Count == 0 ? "" : string.Join(", ", items);
 
         /// <summary>Copies a file and its .zxcheck (never overwriting). True when the file itself was copied.</summary>
         private static bool CopyWithCheck(string from, string name, string to)
@@ -791,7 +791,7 @@ namespace TABMultiplayer
                 if (!(zx?.CurrentGameSystem is ZXSystem_StartScreen) || zx.ChangingScene || zx.IsLoading) return;
                 _noticeShown = true;
                 if (_autoRun) { Log.Info("CampaignGuard: notice not shown (AutoRun)"); return; }
-                ZX.GUI.ZXMessageBox.ShowOK("They Hunger: saves recovered", _notice, null);
+                ZX.GUI.ZXMessageBox.ShowOK("They Hunger: 저장 파일 복구", _notice, null);
                 Log.Info("CampaignGuard: notice shown");
             }
             catch (Exception ex) { Log.Error("CampaignGuard: could not show the notice", ex); }

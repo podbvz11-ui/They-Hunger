@@ -25,7 +25,7 @@ namespace TABMultiplayer.UI
         private static DXTextObject _text;
 
         internal static string Text() =>
-            "They Hunger " + (BuildInfo.Release is string r ? r : "dev build " + BuildInfo.Id);
+            "They Hunger " + MultiplayerMenu.BuildText(BuildInfo.Release is string r ? r : "dev build " + BuildInfo.Id);
 
         [HarmonyPatch(typeof(ZXSystem_StartScreen), nameof(ZXSystem_StartScreen.OnLoad))]
         private static class OnLoadPatch

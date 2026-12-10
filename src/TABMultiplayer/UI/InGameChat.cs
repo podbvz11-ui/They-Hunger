@@ -139,7 +139,7 @@ namespace TABMultiplayer.UI
             if (gui == null) return;
             if (_parent == gui && _field != null) return;
             Remove();
-            _field = new TextField(gui.Width * 0.4f, DXScene.ScreenVirtualUnit * 22f, "", "Message to all players (Enter: send, Esc: close)")
+            _field = new TextField(gui.Width * 0.4f, DXScene.ScreenVirtualUnit * 22f, "", "모든 플레이어에게 보낼 메시지 (Enter: 보내기, Esc: 닫기)")
             {
                 MaxLength = 100,
             };

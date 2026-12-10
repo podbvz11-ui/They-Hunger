@@ -86,22 +86,22 @@ namespace TABMultiplayer.UI
                 int s = settlements ? Settlements.Settlements.OwnerOf(u) : 1;
                 army[s] = (army.TryGetValue(s, out int n) ? n : 0) + 1;
             }
-            var sb = new StringBuilder("Players (hold Tab)\n");
+            var sb = new StringBuilder("플레이어 (Tab 누르는 동안)\n");
             foreach (Session.Slot slot in Session.Slots.Where(x => x.Taken))
             {
                 int s = settlements ? Settlements.Settlements.SettlementOfPlayer(slot.Player) : 1;
                 if (!colonists.ContainsKey(s))
                     colonists[s] = settlements ? Settlements.Economy.Value(s, "_Colonists") : ZXLevelState.get_Current()?._Colonists ?? 0;
                 status.TryGetValue(slot.Player, out Lockstep.PlayerStatus st);
-                string state = st != null && st.Gone ? "left" : settlements && Settlements.Defeat.HasFallen(s) ? "fallen" : "playing";
-                string ping = st == null || st.Gone ? "-" : slot.Player == 1 ? "host" : st.RttMs >= 0 ? st.RttMs.ToString(CultureInfo.InvariantCulture) + " ms" : "...";
-                string colour = slot.Color >= 0 && slot.Color < Session.ColorNames.Length ? Session.ColorNames[slot.Color] : "?";
-                sb.Append("P").Append(slot.Player).Append("  ").Append(string.IsNullOrWhiteSpace(slot.Name) ? "player " + slot.Player : slot.Name)
-                  .Append("   |   ").Append(settlements ? "settlement " + s + " (" + colour + ")" : colour)
+                string state = st != null && st.Gone ? "나감" : settlements && Settlements.Defeat.HasFallen(s) ? "함락" : "플레이 중";
+                string ping = st == null || st.Gone ? "-" : slot.Player == 1 ? "방장" : st.RttMs >= 0 ? st.RttMs.ToString(CultureInfo.InvariantCulture) + " ms" : "...";
+                string colour = MultiplayerMenu.ColorText(slot.Color); // Korean display name (Session.ColorNames stays English on the network)
+                sb.Append("P").Append(slot.Player).Append("  ").Append(string.IsNullOrWhiteSpace(slot.Name) ? "플레이어 " + slot.Player : slot.Name)
+                  .Append("   |   ").Append(settlements ? s + "번 정착지 (" + colour + ")" : colour)
                   .Append("   |   ").Append(ping)
                   .Append("   |   ").Append(state)
-                  .Append("   |   colonists ").Append(colonists[s])
-                  .Append("   |   army ").Append(army.TryGetValue(s, out int a) ? a : 0)
+                  .Append("   |   주민 ").Append(colonists[s])
+                  .Append("   |   병력 ").Append(army.TryGetValue(s, out int a) ? a : 0)
                   .Append('\n');
             }
             return sb.ToString().TrimEnd('\n');
