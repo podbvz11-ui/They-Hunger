@@ -115,9 +115,16 @@ namespace TABMultiplayer.Settlements
             return list;
         }
 
-        /// <summary>The price of a kind's level L → L + 1: every one of its buildings' cost × L (at least the one's).</summary>
+        /// <summary>
+        /// The price of a kind's level L → L + 1: one building's cost × L, however many of the kind there are (user
+        /// 2026-12-11: "건물수와 유닛수와 상관없이 일정한 업그레이드 비용"; before, every building of the kind paid). A kind with
+        /// buildings of different costs (the houses) pays the cheapest one's, so the price does not depend on the one clicked.
+        /// </summary>
         public static ZXResourcesCost KindCost(List<Building> group, Building one, int level) =>
-            Sum((group.Count > 0 ? group : new List<Building> { one }).Select(b => Cost(b, level)));
+            (group.Count > 0 ? group : new List<Building> { one })
+                .Select(b => Cost(b, level))
+                .OrderBy(c => (long)c.Gold + c.Wood + c.Stone + c.Iron + c.Oil)
+                .First();
 
         public static bool IsHouse(DXEntity e)
         {

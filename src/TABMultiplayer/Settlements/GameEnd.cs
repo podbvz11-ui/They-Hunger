@@ -128,7 +128,7 @@ namespace TABMultiplayer.Settlements
             if (m.HasValue)
             {
                 parts.Add((wave.NTimesTriggered == 0 ? "첫 웨이브 " : "다음 웨이브 ") + In(m.Value));
-                if (m.Value <= 120) urgency = 1;
+                if (m.Value <= 60) urgency = 1;
             }
             ZXLevelEvent boss = Event(st, ZombieBase.BossWave);
             int? b = boss?.GetMinutesForNextTrigger();

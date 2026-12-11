@@ -138,10 +138,43 @@ namespace TABMultiplayer.Settlements
             private static void Postfix(CLife __instance, ref int __result)
             {
                 if (__result <= 0 || !Founding.Enabled) return;
-                DXEntity e = __instance.Entity;
-                int pct = e is Zombie ? ZombiePercent() : e is HumanArmyUnit ? UnitLevels.LifePercentOf(e) : WallPercent(e);
+                int pct = LifePercentOf(__instance.Entity);
                 if (pct <= 100) return;
                 __result = (int)Math.Max(1, ((long)__result * 100 + pct / 2) / pct);
+            }
+        }
+
+        /// <summary>An entity's toughness in percent: damage to it is divided by it (DamagePatch).</summary>
+        public static int LifePercentOf(DXEntity e) => e is Zombie ? ZombiePercent() : e is HumanArmyUnit ? UnitLevels.LifePercentOf(e) : WallPercent(e);
+
+        private static int Effective(int life, int pct) => (int)Math.Min(int.MaxValue, ((long)life * pct + 50) / 100);
+
+        /// <summary>
+        /// The selection panel's life shows the life the toughness gives (user 2026-12-11: "늘어난 체력이 표시되게"): a
+        /// zombie of day 30 at +3 % a day with the game's 35 shows 61 / 61, a level 2 wall 150 %. The toughness divides the
+        /// damage instead of raising the shared life values, so the game itself shows the base. UI only.
+        /// </summary>
+        [HarmonyPatch(typeof(ZXSystem_GameLevel), nameof(ZXSystem_GameLevel.UpdateEntityInfo))]
+        private static class LifeDisplayPatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix(ZXSystem_GameLevel __instance)
+            {
+                try
+                {
+                    if (!Founding.Enabled) return;
+                    ZXEntity e = CSelectable.get_CurrentEntitySelected();
+                    CLife life = e?.get_CLife();
+                    if (life == null || e.get_Params() == null) return;
+                    int pct = LifePercentOf(e);
+                    if (pct <= 100) return;
+                    if (!(__instance._OEntityInfo?["@Life"] is DXTextObject text) || !text.Visible || string.IsNullOrEmpty(text.Text)) return;
+                    int max = Effective(e.get_Params().Life, pct);
+                    string now = text.Text.TrimStart().StartsWith("*", StringComparison.Ordinal) ? "*" : Effective(life.Life, pct).ToString(CultureInfo.InvariantCulture);
+                    text.Text = now + " / " + max + " ";
+                    if (text.Tag is ZXHelp help) help.Description = string.Format(ZXSystem.W("LifeHelp"), now, max) + "\n(기본 " + e.get_Params().Life + "의 " + pct + "%)";
+                }
+                catch (Exception ex) { Log.Error("WallLevels: life display failed", ex); }
             }
         }
 

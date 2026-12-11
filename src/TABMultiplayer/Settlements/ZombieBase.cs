@@ -70,10 +70,13 @@ namespace TABMultiplayer.Settlements
         /// <summary>The day the first waves come; the game's start before it belongs to the founding and the economy.</summary>
         public const int FirstWaveDay = 5;
 
+        /// <summary>The regular wave's rhythm in game hours (user 2026-12-11: every 3 hours, before every 12).</summary>
+        public const int WaveEveryH = 3;
+
         /// <summary>The days the stronger kinds and the bosses come in a game of final day F (Waves; the rules window).</summary>
         public struct Schedule
         {
-            public int Soldiers, Strong, Venom, Giant, BossEvery, FirstBoss, BossGiant, Mutant;
+            public int Soldiers, Strong, Venom, Giant, BossEvery, FirstBoss, BossGiant, Mutant, LateMutant;
 
             /// <summary>The first boss day on or after <paramref name="day"/>.</summary>
             private int BossDay(int day) => day <= FirstBoss ? FirstBoss : FirstBoss + (day - FirstBoss + BossEvery - 1) / BossEvery * BossEvery;
@@ -93,7 +96,8 @@ namespace TABMultiplayer.Settlements
                 // first two; the mutant after the giant.
                 s.BossGiant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.30f, s.FirstBoss), s.FirstBoss + 2 * s.BossEvery));
                 s.Mutant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.45f, s.FirstBoss), s.BossGiant + s.BossEvery));
-                s.Giant = Math.Max(s.Giant, s.BossGiant); // the daily giant not before the boss's
+                s.Giant = Math.Max(s.Giant, s.BossGiant); // the regular waves' giant not before the boss's
+                s.LateMutant = Math.Max(HungerRules.DayAt(f, 0.60f, s.Mutant), s.Mutant); // and their mutant after it
                 return s;
             }
         }
@@ -103,12 +107,15 @@ namespace TABMultiplayer.Settlements
         /// 5, a boss wave every 10 days, the game's many kinds of zombies, growth in number and life; the final day a lobby
         /// choice). The schedule follows F (Claude 2026-12-11, first values, balance comes with play tests), so a shorter
         /// game reaches the same climax sooner:
-        ///  - the wave: every 12 hours from day 5, announced (message and minimap skull 2 hours ahead). Stronger kinds join
+        ///  - the wave: every 3 hours from day 5 (12 before 2026-12-11 evening), announced (message and minimap skull an hour
+        ///    ahead, no music: WaveMusic). Stronger kinds join
         ///    it as silent parts at the same hours: soldiers and runners from 10 % of F, fat ones and harpies from 15 %,
-        ///    venom from 20 %, a giant once a day from 35 % (at F = 100: days 10, 15, 20, 35);
+        ///    venom from 20 %, a giant every 12 hours from 35 %, a mutant once a day from 60 % (at F = 100: days 10, 15, 20,
+        ///    35, 60);
         ///  - the boss wave: every F / 10 days (at least 5, the first never before day 10) with the countdown: a horde of
         ///    elite and colonist zombies; a giant joins it from 30 % of F but never in the first two (user 2026-12-11: early
-        ///    giants broke the gates too easily), a mutant from 45 % (at F = 100: bosses from day 10, giant 30, mutant 50);
+        ///    giants broke the gates too easily), two giants and more each time, mutants from 45 % (at F = 100: bosses from
+        ///    day 10, giants 30, mutants 50); the boss parts end before the final day;
         ///  - number: the wave's parts grow evenly to MaxGrowth more by day F (the wave 4 × its first count), the bosses
         ///    by half their first count each time;
         ///  - life: HungerRules.ToughPerDay (WallLevels.ZombiePercent).
@@ -119,23 +126,31 @@ namespace TABMultiplayer.Settlements
         {
             int f = HungerRules.FinalDay;
             Schedule d = Schedule.For(f);
-            int bossEvery = d.BossEvery, firstBoss = d.FirstBoss, soldiers = d.Soldiers, strong = d.Strong, venom = d.Venom, giant = d.Giant, bossGiant = d.BossGiant, mutant = d.Mutant;
+            int bossEvery = d.BossEvery, firstBoss = d.FirstBoss, soldiers = d.Soldiers, strong = d.Strong, venom = d.Venom, giant = d.Giant, bossGiant = d.BossGiant, mutant = d.Mutant, lateMutant = d.LateMutant;
+            const int every = WaveEveryH;
             // Growth per repetition: MaxGrowth more by the final day.
             float Grow(float max, int fromDay, int everyH) => max / Math.Max(1, (f - fromDay) * Day / everyH);
+            // The boss parts end before the final day: an event without an end counts as finished once it has come
+            // (ZXLevelEvent.Finished), and the minimap's next-swarm day then showed the final day (user 2026-12-11).
+            int BossTimes(int fromDay) => BossRepetitions(fromDay * Day, bossEvery * Day, f);
             return new[]
             {
-                new Wave(RegularWave, FirstWaveDay * Day, 12, Grow(3f, FirstWaveDay, 12), 3f, Notice.Announced,
+                new Wave(RegularWave, FirstWaveDay * Day, every, Grow(3f, FirstWaveDay, every), 3f, Notice.Announced,
                          "ZombieWeakA( 4 )", "ZombieWeakB( 3 )", "ZombieWeakC( 3 )", "ZombieWorkerA( 2 )", "ZombieWorkerB( 2 )"),
-                new Wave("Zombie wave: soldiers", soldiers * Day, 12, Grow(3f, soldiers, 12), 3f, Notice.Silent,
+                new Wave("Zombie wave: soldiers", soldiers * Day, every, Grow(3f, soldiers, every), 3f, Notice.Silent,
                          "ZombieMediumA( 2 )", "ZombieMediumB( 2 )", "ZombieDressedA( 2 )"),
-                new Wave("Zombie wave: strong", strong * Day, 12, Grow(3f, strong, 12), 3f, Notice.Silent, "ZombieStrongA( 1-2 )", "ZombieHarpy( 1-2 )"),
-                new Wave("Zombie wave: venom", venom * Day, 12, Grow(3f, venom, 12), 3f, Notice.Silent, "ZombieVenom( 1-2 )", "ZombieHarpy( 1 )"),
-                new Wave("Zombie wave: giant", giant * Day, Day, Grow(2f, giant, Day), 2f, Notice.Silent, "ZombieGiant( 1 )"),
-                // The boss wave: a horde (more of them than the giant it once had) and, from bossGiant on, the giant.
+                new Wave("Zombie wave: strong", strong * Day, every, Grow(3f, strong, every), 3f, Notice.Silent, "ZombieStrongA( 1-2 )", "ZombieHarpy( 1-2 )"),
+                new Wave("Zombie wave: venom", venom * Day, every, Grow(3f, venom, every), 3f, Notice.Silent, "ZombieVenom( 1-2 )", "ZombieHarpy( 1 )"),
+                // Special zombies in the regular waves from the middle of the game on (user 2026-12-11): a giant every
+                // 12 hours, a mutant once a day.
+                new Wave("Zombie wave: giant", giant * Day, 12, Grow(2f, giant, 12), 2f, Notice.Silent, "ZombieGiant( 1 )"),
+                new Wave("Zombie wave: mutant", lateMutant * Day, Day, Grow(2f, lateMutant, Day), 2f, Notice.Silent, "ZombieMutant( 1 )"),
+                // The boss wave: a horde of about 65 (user 2026-12-11: more than the first 40; no giant in the first ones) and, from bossGiant on, giants, from mutant on mutants.
                 new Wave(BossWave, firstBoss * Day, bossEvery * Day, 0.5f, 10f, Notice.Boss,
-                         "ZombieDressedA( 8 )", "ZombieMediumB( 8 )", "ZombieWorkerA( 8 )", "ZombieWorkerB( 8 )", "ZombieStrongA( 3 )", "ZombieHarpy( 3 )", "ZombieVenom( 0-2 )"),
-                new Wave("Boss wave: giant", bossGiant * Day, bossEvery * Day, 0.5f, 5f, Notice.Silent, "ZombieGiant( 1 )"),
-                new Wave("Boss wave: mutant", mutant * Day, bossEvery * Day, 0.5f, 5f, Notice.Silent, "ZombieMutant( 1 )"),
+                         "ZombieDressedA( 12 )", "ZombieMediumB( 12 )", "ZombieWorkerA( 15 )", "ZombieWorkerB( 15 )", "ZombieStrongA( 5 )", "ZombieHarpy( 5 )", "ZombieVenom( 1-3 )")
+                    { Repetitions = BossTimes(firstBoss) },
+                new Wave("Boss wave: giant", bossGiant * Day, bossEvery * Day, 0.5f, 5f, Notice.Silent, "ZombieGiant( 2 )") { Repetitions = BossTimes(bossGiant) },
+                new Wave("Boss wave: mutant", mutant * Day, bossEvery * Day, 0.5f, 5f, Notice.Silent, "ZombieMutant( 1-2 )") { Repetitions = BossTimes(mutant) },
                 // The final wave (GameEnd): once, on the final day, announced half a day ahead with the countdown. Whoever
                 // still stands GameEnd.HoldHours later has survived the game. Not the game's FinalSwarm: that one only ends
                 // when every zombie on the map is dead, which the waves that keep coming never allow.
@@ -175,7 +190,7 @@ namespace TABMultiplayer.Settlements
                 ev.ShowMiniMapIndicator = told;
                 ev.ShowCountdown = w.Notice == Notice.Boss || w.Notice == Notice.Final;
                 ev.ShowAsNextSwarm = told;
-                if (told) ev.TimeToNotifyInAdvance = w.Notice == Notice.Final ? "12h" : w.Notice == Notice.Boss ? "8h" : "2h";
+                if (told) ev.TimeToNotifyInAdvance = w.Notice == Notice.Final ? "12h" : w.Notice == Notice.Boss ? "8h" : "1h";
                 for (int k = 0; k < w.Zombies.Length; k++) SetZombies(ev, k + 1, w.Zombies[k]);
                 extension.LevelEvents.Add(ev);
             }
@@ -215,11 +230,38 @@ namespace TABMultiplayer.Settlements
             {
                 _checked = true;
                 MoveGenerators();
+                EndBossWaves();
             }
             int waveAt = Determinism.DeterminismTest.CurrentConfig?.TestWaveAtTick ?? 0;
             int track = Determinism.DeterminismTest.CurrentConfig?.TestWaveTrackTicks ?? 0;
             int every = track > 1800 ? 300 : 150;
             if (waveAt > 0 && tick >= waveAt && (tick - waveAt) % every == 0 && tick - waveAt <= Math.Max(1800, track)) ReportZombies(tick);
+        }
+
+        /// <summary>How many times a boss part starting at hour <paramref name="startH"/> comes before the final day <paramref name="f"/>.</summary>
+        public static int BossRepetitions(int startH, int everyH, int f)
+        {
+            int last = f * Day - 1;
+            if (everyH <= 0 || startH > last) return 1;
+            return (last - startH) / everyH + 1;
+        }
+
+        /// <summary>
+        /// The first tick (every PC, also for a save): boss parts of older games had no end, so after the first boss the
+        /// minimap's next-swarm day showed the final day (ZXLevelEvent.Finished): they get the end of a new game's.
+        /// </summary>
+        private static void EndBossWaves()
+        {
+            ZXLevelState st = ZXLevelState.get_Current();
+            if (st?.LevelEvents == null) return;
+            var fixedOnes = new List<string>();
+            foreach (ZXLevelEvent ev in st.LevelEvents.Where(e => e != null && e.Name != null && e.Name.StartsWith(BossWave, StringComparison.Ordinal)).OrderBy(e => e.ID))
+            {
+                if (ev.MaxRepetitions != 0 || ev.RepeatTimeH <= 0) continue;
+                ev.MaxRepetitions = BossRepetitions(ev.GameTimeH, ev.RepeatTimeH, HungerRules.FinalDay);
+                fixedOnes.Add(ev.Name + " x" + ev.MaxRepetitions);
+            }
+            if (fixedOnes.Count > 0) Log.Info("ZombieBase: boss waves of an older game end before the final day: " + string.Join(", ", fixedOnes));
         }
 
         private static void MoveGenerators()

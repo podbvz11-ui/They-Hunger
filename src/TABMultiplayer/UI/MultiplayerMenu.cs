@@ -874,6 +874,17 @@ namespace TABMultiplayer.UI
                     break;
                 }
                 case "rulespage": RulesWindow.SelectPage(int.Parse(arg)); break;
+                case "selectzombie": // the first wave zombie, selected and in view (the selection panel's life)
+                {
+                    var z = DXGame.Current.EntitiesOfType(typeof(ZX.Entities.Zombie)).OfType<ZX.Entities.Zombie>()
+                        .Where(x => !x.Disposed && x.AttackCommandCenter && x.get_CSelectable() != null).OrderBy(x => x.ID).FirstOrDefault();
+                    if (z == null) { Log.Info("UI: no wave zombie to select"); break; }
+                    ZX.Components.CSelectable.UnSelectAll();
+                    z.get_CSelectable().Selected = true;
+                    ZX.ZXSystem_GameLevel.get_Current()?.CenterCameraAtCell(z.Cell, 30);
+                    Log.Info("UI: selected " + z.Template?.Name + " #" + z.ID + ", life " + z.get_CLife()?.Life + ", toughness " + Settlements.WallLevels.ZombiePercent() + "%");
+                    break;
+                }
                 case "dev": // developer mode: "dev" opens the window, "dev N [arg]" sends tool N's order
                 {
                     if (string.IsNullOrEmpty(arg)) { DevMode.Show(); break; }
