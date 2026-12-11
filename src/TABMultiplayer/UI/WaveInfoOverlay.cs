@@ -60,7 +60,7 @@ namespace TABMultiplayer.UI
                     Text = " ",
                     MouseClickInteractionEnabled = false,
                 };
-                _text.Width = gui.Width * 0.6f;
+                _text.Width = gui.Width * 0.8f;
                 _text.SetHeightAutomatically();
                 // One line below the players' line (NetStatusOverlay, at 4 units from the top).
                 _text.Location = new PointF((gui.Width - _text.Width) / 2f, DXScene.ScreenVirtualUnit * 4f + _text.Height * 1.15f);
@@ -70,7 +70,7 @@ namespace TABMultiplayer.UI
             if (info != Current)
             {
                 Current = info;
-                _text.Text = info;
+                _text.Text = info + "   ·   F1 규칙"; // the rules window (RulesWindow)
             }
             int urgency = GameEnd.Urgency;
             _text.ColorHue = urgency >= 2 ? Color.OrangeRed : urgency == 1 ? Color.Orange : Color.White;

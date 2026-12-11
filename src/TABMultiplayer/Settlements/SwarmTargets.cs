@@ -135,7 +135,8 @@ namespace TABMultiplayer.Settlements
 
         /// <summary>
         /// Waves scale with the settlements (phase D): a swarm heading for the Command Center is spread over the standing
-        /// settlements (TargetFor), so it grows by their number: every settlement meets a full wave. Simulation, the same
+        /// settlements (TargetFor), so it grows by their number: every settlement meets a full wave. They Hunger (also one
+        /// player) multiplies it by the lobby's wave size, HungerRules.WavePercent, rounded. Simulation, the same
         /// on every PC (the level event runs in the logic tick).
         /// </summary>
         [HarmonyPatch(typeof(ZX.Components.CUnitGenerator), nameof(ZX.Components.CUnitGenerator.AddGenerationRequest))]
@@ -144,12 +145,15 @@ namespace TABMultiplayer.Settlements
             [HarmonyPrefix]
             private static void Prefix(ZX.Components.CUnitGenerator.GenerationRequest request)
             {
-                if (!Settlements.Active || request == null || !request.AttackCommandCenter || request.Count <= 0) return;
-                int n = Standing().Count;
-                if (n < 2) return;
+                if (request == null || !request.AttackCommandCenter || request.Count <= 0) return;
+                bool hunger = Founding.Enabled;
+                if (!Settlements.Active && !hunger) return;
+                int n = Settlements.Active ? Math.Max(1, Standing().Count) : 1;
+                int pct = hunger ? HungerRules.WavePercent : 100; // They Hunger: the lobby's wave size (user 2026-12-11)
+                if (n == 1 && pct == 100) return;
                 int before = request.Count;
-                request.Count = before * n;
-                if (_waveLogs++ < 10) Log.Info("SwarmTargets: wave group " + before + " x " + n + " settlements = " + request.Count + " at tick " + Determinism.DeterministicClock.Ticks);
+                request.Count = (int)Math.Max(1, ((long)before * n * pct + 50) / 100);
+                if (_waveLogs++ < 10) Log.Info("SwarmTargets: wave group " + before + " x " + n + " settlements x " + pct + "% = " + request.Count + " at tick " + Determinism.DeterministicClock.Ticks);
             }
         }
 

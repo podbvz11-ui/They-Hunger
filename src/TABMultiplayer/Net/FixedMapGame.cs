@@ -113,6 +113,7 @@ namespace TABMultiplayer.Net
                 DXPool.Enabled = false;
                 LoadLeftovers.Reset();
                 ZXDefaultParams.ResetAllToDefaultValues();
+                Settlements.HungerRules.FromSession(); // before the waves are made (ZombieBase.Setup): the host's final day
                 SimRandom.Reset(true, seed: s.Seed);
                 DXLevel level;
                 SimRandom.EnterLevelLoad();

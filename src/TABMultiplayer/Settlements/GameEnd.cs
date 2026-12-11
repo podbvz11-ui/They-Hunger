@@ -11,7 +11,7 @@ namespace TABMultiplayer.Settlements
     /// <summary>
     /// The end of a They Hunger game (user 2026-12-10: no winner, only those whose Command Center falls drop out; the game
     /// ends when everyone has fallen or at a set day). The final wave (ZombieBase, "Final wave") comes on day
-    /// <see cref="FinalDay"/>; <see cref="HoldHours"/> later every settlement still standing has survived, and the game ends
+    /// <see cref="FinalDay"/> (a lobby choice, HungerRules); <see cref="HoldHours"/> later every settlement still standing has survived, and the game ends
     /// as won for everyone (the end window's table, Stats, shows who survived and on which day the others fell). When every
     /// settlement falls earlier, the game is lost as before (Defeat).
     ///
@@ -23,8 +23,19 @@ namespace TABMultiplayer.Settlements
     /// </summary>
     internal static class GameEnd
     {
-        /// <summary>Day of the final wave (Claude 2026-12-11: the waves keep growing to about day 100).</summary>
-        public const int FinalDay = 100;
+        /// <summary>
+        /// Day of the final wave: the level's own final wave event (a save keeps the day it was made with), else the
+        /// lobby's choice (HungerRules.FinalDay, 100 by default).
+        /// </summary>
+        public static int FinalDay
+        {
+            get
+            {
+                ZXLevelState st = ZXLevelState.get_Current();
+                ZXLevelEvent final = st == null ? null : Event(st, ZombieBase.FinalWave);
+                return final != null && final.GameTimeH > 0 ? final.GameTimeH / 24 : HungerRules.FinalDay;
+            }
+        }
 
         /// <summary>Hours to hold after the final wave comes.</summary>
         public const int HoldHours = 12;

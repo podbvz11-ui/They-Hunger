@@ -176,6 +176,10 @@ public struct RECT { public int L, T, R, B; }
                 $name = ($a.What -split '-', 2)[1]
                 Set-Content (Join-Path $mod "canarysave$suffix.trigger") $(if ($name) { $name } else { "" })
             }
+            { $_ -match '^Ui-(.+)$' } { # one ui-check command (UI/MultiplayerMenu.cs RunTestCommand), "_" for a space: Ui-key_F1
+                $suffix = if ($a.Instance -eq 1) { "" } else { ".i$($a.Instance)" }
+                Set-Content (Join-Path $mod "uicmd$suffix.trigger") ((($a.What -split '-', 2)[1]) -replace '_', ' ')
+            }
             "PauseKey" { # file trigger read by the mod (PauseVote); works for a Steam-started instance too
                 $suffix = if ($a.Instance -eq 1) { "" } else { ".i$($a.Instance)" }
                 Set-Content (Join-Path $mod "pausekey$suffix.trigger") ""

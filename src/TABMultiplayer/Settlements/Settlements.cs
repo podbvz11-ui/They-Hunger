@@ -359,6 +359,7 @@ namespace TABMultiplayer.Settlements
             public bool Versus;
             public int Count;
             public float Resources = 1f;
+            public int FinalDay = HungerRules.DefaultFinalDay, ToughPerDay = HungerRules.DefaultTough, WavePercent = HungerRules.DefaultWaves;
             public readonly List<(int Settlement, string Name)> Players = new List<(int, string)>();
         }
 
@@ -374,12 +375,22 @@ namespace TABMultiplayer.Settlements
                     if (f[0] == "count" && f.Length == 2) int.TryParse(f[1], out info.Count);
                     else if (f[0] == "mode" && f.Length == 2) info.Versus = f[1] == "versus";
                     else if (f[0] == "resources" && f.Length == 2) float.TryParse(f[1], NumberStyles.Float, CultureInfo.InvariantCulture, out info.Resources);
+                    else if (f[0] == "hunger" && f.Length == 4)
+                    {
+                        int.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out info.FinalDay);
+                        int.TryParse(f[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out info.ToughPerDay);
+                        int.TryParse(f[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out info.WavePercent);
+                    }
                     else if (f[0] == "player" && f.Length >= 3 && int.TryParse(f[1], out int s)) info.Players.Add((s, string.Join(" ", f.Skip(2))));
                 }
                 return info.Count > 1 ? info : null;
             }
             catch (Exception ex) { Log.Error("Settlements: could not read " + sidecarPath, ex); return null; }
         }
+
+        /// <summary>They Hunger's rules of this game (HungerRules), for the lobby when it is resumed.</summary>
+        private static string HungerLine() => "hunger " + HungerRules.FinalDay.ToString(CultureInfo.InvariantCulture) + " "
+            + HungerRules.ToughPerDay.ToString(CultureInfo.InvariantCulture) + " " + HungerRules.WavePercent.ToString(CultureInfo.InvariantCulture);
 
         private static void WriteSidecar(string savePath)
         {
@@ -393,6 +404,7 @@ namespace TABMultiplayer.Settlements
             // Resuming from the lobby (AoE2-like): the mode and who played which settlement (by name).
             sb.AppendLine("mode " + (Versus ? "versus" : "coop"));
             sb.AppendLine("resources " + ResourceBoost.Factor.ToString("0.##", CultureInfo.InvariantCulture));
+            sb.AppendLine(HungerLine());
             for (int s = 1; s <= Count; s++)
             {
                 List<string> names = Net.Session.Slots.Where(x => x.Taken && SettlementOfPlayer(x.Player) == s && !string.IsNullOrWhiteSpace(x.Name))
@@ -411,6 +423,7 @@ namespace TABMultiplayer.Settlements
             var sb = new StringBuilder();
             sb.AppendLine("TABMultiplayer settlements 1");
             sb.AppendLine("count 1");
+            sb.AppendLine(HungerLine());
             BuildingLevels.WriteSidecar(sb);
             File.WriteAllText(SidecarPath(savePath), sb.ToString());
         }

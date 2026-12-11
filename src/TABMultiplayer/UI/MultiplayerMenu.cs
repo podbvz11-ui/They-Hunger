@@ -537,7 +537,7 @@ namespace TABMultiplayer.UI
                 Refresh();
             });
             y += U * 32f;
-            Label(c, 0, y + U * 2f, w, "맵, 모드, 자원, 디버그 로그는 방에서 정합니다. 불러오기: 최근 게임 중 하나를 이어서 합니다.").ColorHue = Color.LightGray;
+            Label(c, 0, y + U * 2f, w, "맵, 모드, 자원, 게임 규칙(최종일, 좀비 체력, 웨이브 규모)은 방에서 정합니다. 불러오기: 최근 게임 중 하나를 이어서 합니다.").ColorHue = Color.LightGray;
             y += U * 40f;
             Label(c, 0, y, w,
                 "LAN / 인터넷: 같은 네트워크의 플레이어는 방 찾기에서 이 방을 찾습니다. 인터넷으로는 내 공인 IP 주소로\n" +
@@ -611,6 +611,10 @@ namespace TABMultiplayer.UI
             _optSize = Option(x2, 1, "크기", i => ChangeMap(m => m.Size = i));
             _optDays = Option(x2, 2, "기간", i => ChangeMap(m => m.Duration = i));
             _optInfected = Option(x2, 3, "감염체", i => ChangeMap(m => m.Infected = i));
+            // They Hunger's map: its rules take the place of the new-map rows (user 2026-12-11).
+            _optFinal = Option(x2, 1, "최종일", i => Session.SetHungerRules(Settlements.HungerRules.FinalDays[i], Session.ToughPerDay, Session.WavePercent));
+            _optTough = Option(x2, 2, "좀비 체력", i => Session.SetHungerRules(Session.FinalDay, Settlements.HungerRules.ToughChoices[i], Session.WavePercent));
+            _optWaves = Option(x2, 3, "웨이브 규모", i => Session.SetHungerRules(Session.FinalDay, Session.ToughPerDay, Settlements.HungerRules.WaveChoices[i]));
             // A save instead of a new map: the host's list takes the place of the four map settings; clients read its name.
             _saveText = Label(c, x2, y0 + U * 2f, colW, "");
             _mapDetails = Label(c, x2, y0 + U * 26f, colW, "");
@@ -635,7 +639,7 @@ namespace TABMultiplayer.UI
             _lobbyStatus = Label(c, w * 0.27f, bottom + U * 2f, w * 0.73f, "");
         }
 
-        private static OptionBox _optMode, _optStart, _optResources, _optVeterancy, _optMap, _optSize, _optDays, _optInfected;
+        private static OptionBox _optMode, _optStart, _optResources, _optVeterancy, _optMap, _optSize, _optDays, _optInfected, _optFinal, _optTough, _optWaves;
         private const int PageOptions = 3;
 
         /// <summary>
@@ -862,6 +866,20 @@ namespace TABMultiplayer.UI
                 case "steam": _steamKind = arg == "off" ? SteamNet.LobbyKind.Off : arg == "public" ? SteamNet.LobbyKind.Public : SteamNet.LobbyKind.FriendsOnly; Refresh(); break;
                 case "invite": SteamNet.Invite(); break;
                 case "options": OptionsPage.ShowForTest(); break; // the game's Options window on its Multiplayer tab
+                case "key": // a key press through the engine's own path (DXGame.ProcessKeyDown/Up), e.g. "key F1" (RulesWindow)
+                {
+                    var key = (DXKeys)Enum.Parse(typeof(DXKeys), arg, true);
+                    AccessTools.Method(typeof(DXGame), "ProcessKeyDown").Invoke(DXGame.Current, new object[] { key });
+                    AccessTools.Method(typeof(DXGame), "ProcessKeyUp").Invoke(DXGame.Current, new object[] { key });
+                    break;
+                }
+                case "rulespage": RulesWindow.SelectPage(int.Parse(arg)); break;
+                case "hunger": // host: They Hunger's rules "finalDay tough waves"
+                {
+                    string[] h = arg.Split(' ');
+                    Session.SetHungerRules(int.Parse(h[0]), int.Parse(h[1]), int.Parse(h[2]));
+                    break;
+                }
                 case "telescope": TelescopeWarning.Ask(() => Log.Info("UI: telescope warning answered yes")); break;
                 case "demolish": DemolishConfirm.Ask(4, () => Log.Info("UI: demolish question answered yes"), () => Log.Info("UI: demolish question answered no")); break;
                 case "exitdesktop": Log.Info("UI: test exit to desktop (as the main menu button)"); DXGame.Current.Dispose(); break;
@@ -907,7 +925,7 @@ namespace TABMultiplayer.UI
                     : ModeDescriptions[Math.Max(0, Math.Min(ModeDescriptions.Length - 1, (int)Session.Kind))]);
             // They Hunger plays one map (user, 2026-12-10); a random map stays for tests (ini AutoSessionSave=newmap, the "newmap" command).
             _optStart.Set(new[] { FixedMapGame.Title + " 맵", "저장된 게임 이어하기" }, Session.Mode == "save" ? 1 : 0, host, inLobby,
-                Session.Mode == "save" ? "멀티플레이 저장 폴더의 게임을 이어서 합니다 (오른쪽 목록)."
+                Session.Mode == "save" ? "저장된 게임을 이어서 합니다. 규칙: " + Settlements.HungerRules.Summary(Session.FinalDay, Session.ToughPerDay, Session.WavePercent) + "."
                     : newMap ? "오른쪽 설정으로 만드는 새 무작위 맵 (테스트용)." : FixedMapGame.Describe() + ".");
             _optResources.Set(choices.Select(f => Settlements.ResourceBoost.Label(f) + (f == 1f ? " (게임 기본)" : "")).ToList(), resources, host, inLobby,
                 Session.ResourceFactor == 1f ? "수입, 저장량, 시작 자원이 게임 그대로입니다."
@@ -923,6 +941,17 @@ namespace TABMultiplayer.UI
                 "마지막 웨이브는 " + NewMapGame.DurationDays(m.Duration) + "일째 끝에 옵니다.");
             _optInfected.Set(NewMapGame.InfectedLevels.Select(l => l.Label).ToList(), m.Infected, host, mapRows,
                 "맵의 좀비: 게임 기본 수의 " + (NewMapGame.InfectedLevels[m.Infected].Factor * 100f).ToString("0") + "% (\"많음\" = 100%).");
+
+            // They Hunger's rules: on its map (a save keeps its own, shown under "시작").
+            bool rules = inLobby && fixedMap;
+            int[] days = Settlements.HungerRules.FinalDays, tough = Settlements.HungerRules.ToughChoices, waves = Settlements.HungerRules.WaveChoices;
+            _optFinal.Set(days.Select(Settlements.HungerRules.FinalDayLabel).ToList(), Math.Max(0, Array.IndexOf(days, Session.FinalDay)), host, rules,
+                Session.FinalDay + "일에 최종 웨이브. 웨이브 일정도 이 날에 맞춥니다.");
+            _optTough.Set(tough.Select(Settlements.HungerRules.ToughLabel).ToList(), Math.Max(0, Array.IndexOf(tough, Session.ToughPerDay)), host, rules,
+                Session.ToughPerDay == 0 ? "좀비 체력이 게임 그대로입니다."
+                    : "5일부터 하루 +" + Session.ToughPerDay + "%, 최종일 " + Settlements.HungerRules.ToughAt(Session.FinalDay, Session.ToughPerDay) + "%.");
+            _optWaves.Set(waves.Select(Settlements.HungerRules.WaveLabel).ToList(), Math.Max(0, Array.IndexOf(waves, Session.WavePercent)), host, rules,
+                "모든 웨이브의 좀비 수 x" + (Session.WavePercent / 100f).ToString("0.##", CultureInfo.InvariantCulture) + ".");
         }
 
         private static void Refresh()

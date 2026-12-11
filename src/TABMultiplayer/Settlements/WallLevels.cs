@@ -37,8 +37,8 @@ namespace TABMultiplayer.Settlements
         public static readonly ZXResourcesCost WallCost = new ZXResourcesCost { Gold = 200, Wood = 40, Stone = 40 };
         /// <summary>Zombies get harder from this day on ...</summary>
         public const int ToughFromDay = 5;
-        /// <summary>... by this many percent of their life a day.</summary>
-        public const int ToughPerDay = 3;
+        /// <summary>... by this many percent of their life a day (a lobby choice, HungerRules; 3 by default).</summary>
+        public static int ToughPerDay => HungerRules.ToughPerDay;
 
         private static readonly Dictionary<int, int> Levels = new Dictionary<int, int>();
         private static readonly object Gate = new object();
@@ -83,7 +83,7 @@ namespace TABMultiplayer.Settlements
         public static int ZombiePercent()
         {
             int day = ZXLevelState.get_Current()?.ColonyDays ?? 0;
-            return day <= ToughFromDay ? 100 : 100 + ToughPerDay * (day - ToughFromDay);
+            return HungerRules.ToughAt(day, ToughPerDay);
         }
 
         public static ZXResourcesCost Cost(int level) => new ZXResourcesCost

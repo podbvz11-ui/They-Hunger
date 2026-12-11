@@ -1,0 +1,71 @@
+using System;
+using System.Globalization;
+using System.Linq;
+
+namespace TABMultiplayer.Settlements
+{
+    /// <summary>
+    /// They Hunger's game rules the host picks in the lobby (user 2026-12-11): the final day, how much tougher the zombies
+    /// get per day, and the size of the waves. The lobby's choice travels in Session.OptionsText (S.START, the replay
+    /// header), so every PC configures the same values before the level loads; a save keeps them in its sidecar.
+    ///
+    /// The wave schedule follows the final day (ZombieBase.Setup): stronger kinds and the bosses come at the same share of
+    /// the game, so a 50-day game reaches its climax as a 100-day one does.
+    /// </summary>
+    internal static class HungerRules
+    {
+        public static readonly int[] FinalDays = { 50, 75, 100, 150, 200 };
+        public static readonly int[] ToughChoices = { 0, 1, 2, 3, 4, 5 };           // % per day
+        public static readonly int[] WaveChoices = { 50, 75, 100, 125, 150, 200, 300 }; // % of the wave's zombies
+
+        public const int DefaultFinalDay = 100, DefaultTough = 3, DefaultWaves = 100;
+
+        /// <summary>Day of the final wave.</summary>
+        public static int FinalDay { get; private set; } = DefaultFinalDay;
+
+        /// <summary>From day WallLevels.ToughFromDay every zombie takes this many percent less damage per day.</summary>
+        public static int ToughPerDay { get; private set; } = DefaultTough;
+
+        /// <summary>Every wave's zombies, in percent (SwarmTargets.WaveScalePatch).</summary>
+        public static int WavePercent { get; private set; } = DefaultWaves;
+
+        /// <summary>Game start (every PC, before the level loads): the values every PC uses in this game.</summary>
+        public static void Configure(int finalDay, int tough, int waves)
+        {
+            FinalDay = Clean(finalDay, FinalDays, DefaultFinalDay);
+            ToughPerDay = Clean(tough, ToughChoices, DefaultTough);
+            WavePercent = Clean(waves, WaveChoices, DefaultWaves);
+            Log.Info("HungerRules: " + Text(FinalDay, ToughPerDay, WavePercent));
+        }
+
+        public static void FromSession() => Configure(Net.Session.FinalDay, Net.Session.ToughPerDay, Net.Session.WavePercent);
+
+        public static void Defaults() => Configure(DefaultFinalDay, DefaultTough, DefaultWaves);
+
+        /// <summary>A value of the list, or the default (an old or a changed build's value).</summary>
+        public static int Clean(int value, int[] choices, int fallback) => choices.Contains(value) ? value : fallback;
+
+        /// <summary>Log line.</summary>
+        public static string Text(int finalDay, int tough, int waves) =>
+            "final day " + finalDay + ", zombies +" + tough + "% a day, waves " + waves + "%";
+
+        // ---------------- display (Korean) ----------------
+
+        public static string FinalDayLabel(int day) => day + "일" + (day == DefaultFinalDay ? " (기본)" : "");
+
+        public static string ToughLabel(int pct) => pct == 0 ? "없음" : "하루 +" + pct + "%" + (pct == DefaultTough ? " (기본)" : "");
+
+        public static string WaveLabel(int pct) => "x" + (pct / 100f).ToString("0.##", CultureInfo.InvariantCulture) + (pct == DefaultWaves ? " (기본)" : "");
+
+        /// <summary>One line for the lobby and the rules window.</summary>
+        public static string Summary(int finalDay, int tough, int waves) =>
+            "최종 웨이브 " + finalDay + "일, 좀비 체력 " + (tough == 0 ? "그대로" : "하루 +" + tough + "%") + ", 웨이브 규모 x"
+            + (waves / 100f).ToString("0.##", CultureInfo.InvariantCulture);
+
+        /// <summary>Zombie toughness on the final day, in percent (100 = the game's own).</summary>
+        public static int ToughAt(int day, int tough) => day <= WallLevels.ToughFromDay ? 100 : 100 + tough * (day - WallLevels.ToughFromDay);
+
+        /// <summary>A day at a share of the game: never before the first waves' day.</summary>
+        public static int DayAt(int finalDay, float share, int minDay) => Math.Max(minDay, (int)Math.Round(finalDay * share, MidpointRounding.AwayFromZero));
+    }
+}

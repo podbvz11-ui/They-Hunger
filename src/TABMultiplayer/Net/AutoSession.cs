@@ -120,6 +120,7 @@ namespace TABMultiplayer.Net
                     else if (_opened && save.StartsWith("newmap")) Session.SetNewMap(NewMapGame.Settings.Parse(save.Length > 7 ? save.Substring(7) : ""));
                     else if (_opened) Session.SetSave(save);
                     if (_opened) { try { if (Config.Load(ModEntry.DataPath).AutoSessionVeterancy) Session.SetExpertVeterancy(true); } catch { } }
+                    if (_opened) { try { string[] h = Config.Load(ModEntry.DataPath).AutoSessionHunger.Split(','); if (h.Length == 3) Session.SetHungerRules(int.Parse(h[0]), int.Parse(h[1]), int.Parse(h[2])); } catch { } }
                     // AutoSessionInstanceGames: tell the clients which of the host's games this lobby is.
                     if (_opened) { try { System.IO.File.WriteAllText(GameFile, (_gamesStarted + 1).ToString()); } catch { } }
                     return;

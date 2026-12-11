@@ -258,6 +258,9 @@ namespace TABMultiplayer.Net
             // Display text only (lobby browser on the other PCs; nothing parses it).
             if (Session.ExpertVeterancy) rules.Add("전문가 베테랑");
             if (Math.Abs(Session.ResourceFactor - 1f) > 0.001f) rules.Add("자원 x" + Session.ResourceFactor.ToString("0.#", CultureInfo.InvariantCulture));
+            if (Session.FinalDay != Settlements.HungerRules.DefaultFinalDay) rules.Add(Session.FinalDay + "일");
+            if (Session.ToughPerDay != Settlements.HungerRules.DefaultTough) rules.Add("체력 " + Settlements.HungerRules.ToughLabel(Session.ToughPerDay));
+            if (Session.WavePercent != Settlements.HungerRules.DefaultWaves) rules.Add("웨이브 " + Settlements.HungerRules.WaveLabel(Session.WavePercent));
             return string.Join(", ", rules);
         }
 

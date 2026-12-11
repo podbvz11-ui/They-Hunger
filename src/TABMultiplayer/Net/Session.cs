@@ -415,6 +415,10 @@ namespace TABMultiplayer.Net
             {
                 Kind = SaveInfo.Versus ? GameMode.Versus : GameMode.Coop; // the save decides the mode
                 if (SaveInfo.Resources > 0) ResourceFactor = SaveInfo.Resources; // and the resource multiplier it was played with
+                // and They Hunger's rules (older saves: the defaults they were played with)
+                FinalDay = Settlements.HungerRules.Clean(SaveInfo.FinalDay, Settlements.HungerRules.FinalDays, Settlements.HungerRules.DefaultFinalDay);
+                ToughPerDay = Settlements.HungerRules.Clean(SaveInfo.ToughPerDay, Settlements.HungerRules.ToughChoices, Settlements.HungerRules.DefaultTough);
+                WavePercent = Settlements.HungerRules.Clean(SaveInfo.WavePercent, Settlements.HungerRules.WaveChoices, Settlements.HungerRules.DefaultWaves);
             }
             ApplySaveSeats();
             foreach (Slot s in Slots) if (s.Player != 1) s.Ready = false; // settings changed: everyone confirms again
@@ -444,7 +448,8 @@ namespace TABMultiplayer.Net
         public static bool IsFreshStart(string start) =>
             (start ?? "").StartsWith("NEW:", StringComparison.Ordinal) || (start ?? "").StartsWith(FixedMapGame.Prefix, StringComparison.Ordinal);
 
-        public static string OptionsText() => (DebugLogs ? "1" : "0") + "," + ResourceFactor.ToString("0.##", CultureInfo.InvariantCulture) + "," + (PerformanceMode ? "1" : "0") + "," + (ExpertVeterancy ? "1" : "0");
+        public static string OptionsText() => (DebugLogs ? "1" : "0") + "," + ResourceFactor.ToString("0.##", CultureInfo.InvariantCulture) + "," + (PerformanceMode ? "1" : "0") + "," + (ExpertVeterancy ? "1" : "0")
+            + "," + FinalDay.ToString(CultureInfo.InvariantCulture) + "," + ToughPerDay.ToString(CultureInfo.InvariantCulture) + "," + WavePercent.ToString(CultureInfo.InvariantCulture);
 
         public static void ApplyOptionsText(string text)
         {
@@ -453,6 +458,39 @@ namespace TABMultiplayer.Net
             if (f.Length > 1 && float.TryParse(f[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float r) && r > 0) ResourceFactor = r;
             PerformanceMode = f.Length > 2 && f[2] == "1";
             ExpertVeterancy = f.Length > 3 && f[3] == "1"; // older games and replays: 3 fields, no extras
+            // They Hunger's rules (fields 5-7); older games and replays: the defaults, which they were played with.
+            FinalDay = Field(f, 4, Settlements.HungerRules.DefaultFinalDay);
+            ToughPerDay = Field(f, 5, Settlements.HungerRules.DefaultTough);
+            WavePercent = Field(f, 6, Settlements.HungerRules.DefaultWaves);
+        }
+
+        private static int Field(string[] f, int i, int fallback) =>
+            f.Length > i && int.TryParse(f[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : fallback;
+
+        /// <summary>They Hunger rule (lobby, host): the day of the final wave (Settlements.HungerRules).</summary>
+        public static int FinalDay { get; private set; } = Settlements.HungerRules.DefaultFinalDay;
+
+        /// <summary>They Hunger rule (lobby, host): zombie toughness, percent per day.</summary>
+        public static int ToughPerDay { get; private set; } = Settlements.HungerRules.DefaultTough;
+
+        /// <summary>They Hunger rule (lobby, host): wave size, percent.</summary>
+        public static int WavePercent { get; private set; } = Settlements.HungerRules.DefaultWaves;
+
+        /// <summary>Host: They Hunger's rules for the next game (a save keeps its final day: the waves are in it).</summary>
+        public static void SetHungerRules(int finalDay, int tough, int waves)
+        {
+            if (!IsHost || Current >= Phase.Starting) return;
+            finalDay = Settlements.HungerRules.Clean(finalDay, Settlements.HungerRules.FinalDays, Settlements.HungerRules.DefaultFinalDay);
+            tough = Settlements.HungerRules.Clean(tough, Settlements.HungerRules.ToughChoices, Settlements.HungerRules.DefaultTough);
+            waves = Settlements.HungerRules.Clean(waves, Settlements.HungerRules.WaveChoices, Settlements.HungerRules.DefaultWaves);
+            if (finalDay == FinalDay && tough == ToughPerDay && waves == WavePercent) return;
+            FinalDay = finalDay;
+            ToughPerDay = tough;
+            WavePercent = waves;
+            if (Current != Phase.Lobby) return;
+            foreach (Slot s in Slots) if (s.Player != 1) s.Ready = false; // a game rule changed: everyone confirms again
+            BroadcastLobby();
+            Notify("규칙: " + Settlements.HungerRules.Summary(FinalDay, ToughPerDay, WavePercent));
         }
 
         /// <summary>Game rule (lobby, host): Expert Veterancy, 5 ranks with bonuses (the TABMultiplayer.Extras module).</summary>

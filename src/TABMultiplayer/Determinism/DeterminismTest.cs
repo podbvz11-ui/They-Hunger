@@ -48,6 +48,7 @@ namespace TABMultiplayer.Determinism
 
                 _config = Config.Load(ModEntry.DataPath);
                 Settlements.ResourceBoost.Off(); // single player: the game's own economy
+                Settlements.HungerRules.Defaults(); // single player: the default rules (a session game sets the host's below)
                 bool sessionGame = Net.Session.TakePendingGame();
                 Extras.ExtrasLoader.BeforeLevelLoad(sessionGame); // optional game rules (Expert Veterancy): set or removed before the level loads
                 ParallelZombies.PerformanceMode = sessionGame && Net.Session.PerformanceMode; // the host's lobby option, the same on every PC
@@ -73,6 +74,7 @@ namespace TABMultiplayer.Determinism
                 {
                     _config.ForSession(keepTestSettings: Net.AutoSession.Enabled || (Net.Replay.Playing && !string.IsNullOrEmpty(_config.AutoRun)), debugLogs: Net.Session.DebugLogs);
                     Settlements.ResourceBoost.Configure(Net.Session.ResourceFactor, Net.Session.GameIsNewMap);
+                    Settlements.HungerRules.FromSession(); // the host's They Hunger rules, the same on every PC
                 }
                 else if (ZXGame.get_Current()?.LoadingSaveGame == true)
                 {

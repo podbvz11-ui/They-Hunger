@@ -350,6 +350,8 @@ namespace TABMultiplayer
         public string TestRankTooltip { get; private set; } = "";
         /// <summary>Test only (AutoSession host): Expert Veterancy on.</summary>
         public bool AutoSessionVeterancy { get; private set; }
+        /// <summary>Test only (AutoSession host): They Hunger's rules, "finalDay,toughPerDay,wavePercent" (empty: the defaults).</summary>
+        public string AutoSessionHunger { get; private set; } = "";
 
         /// <summary>Test only: at this tick the host types /resync (once per session).</summary>
         public int TestResyncAtTick { get; private set; }
@@ -776,6 +778,7 @@ RestoreSaveOnStart =
                 if (values.TryGetValue("TestSpawnUnits", out var spawn)) config.TestSpawnUnits = spawn.Trim();
                 if (values.TryGetValue("TestRankTooltip", out var rankTip)) config.TestRankTooltip = rankTip.Trim();
                 config.AutoSessionVeterancy = GetBool(values, "AutoSessionVeterancy", false);
+                if (values.TryGetValue("AutoSessionHunger", out var hunger)) config.AutoSessionHunger = hunger.Trim();
                 config.TestResyncAtTick = GetInt(values, "TestResyncAtTick", 0);
                 config.TestPhysicsOnTickThread = GetBool(values, "TestPhysicsOnTickThread", false);
                 config.TestPendingCull = GetBool(values, "TestPendingCull", true);
