@@ -25,6 +25,13 @@ namespace TABMultiplayer.Settlements
     /// </summary>
     internal static class UnitLevels
     {
+        /// <summary>
+        /// The strengthening button on a soldier. Off since 2026-12-12 (user: "기존의 유닛을 레벨업 시키는 시스템은 없애줘. 인게임
+        /// 내에서만 삭제하고 ... 기능 자체는 저장해놔"): the unit cards (UnitCards) took its place. The code stays; an older
+        /// save's levels still count.
+        /// </summary>
+        public static readonly bool ButtonShown = false;
+
         public const double UnitStep = 0.16; // the steps 4/5 of 2026-12-11 morning's (user, evening: "배율을 조금 낮춰도")
         public const int CostFactor = 10;
 

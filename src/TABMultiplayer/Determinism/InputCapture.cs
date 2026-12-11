@@ -33,7 +33,7 @@ namespace TABMultiplayer.Determinism
     /// </summary>
     internal static class InputCapture
     {
-        internal enum Kind { RightClick, SelectedTarget, CancelCurrent, RepairAll, MiniMapTravel, CancelQueue, MayorVote, Gift, FoundHq, HouseLevel, Dev }
+        internal enum Kind { RightClick, SelectedTarget, CancelCurrent, RepairAll, MiniMapTravel, CancelQueue, MayorVote, Gift, FoundHq, HouseLevel, Dev, Card }
 
         /// <summary>Another player's order is being applied here: its UI feedback (voice, target marker, "invalid" sound) is theirs, not ours.</summary>
         [ThreadStatic] public static bool ApplyingRemote;
@@ -602,7 +602,7 @@ namespace TABMultiplayer.Determinism
 
             level._MouseWorldPosition = e.Mouse;
             level._MouseEntity = e.MouseEntity == 0 ? null : game.GetEntityByID(e.MouseEntity);
-            level._CurrentCommand = e.Kind == Kind.MayorVote || e.Kind == Kind.Gift || e.Kind == Kind.FoundHq || e.Kind == Kind.HouseLevel || e.Kind == Kind.Dev ? null : ResolveCommand(e.CommandId, e.Kind == Kind.SelectedTarget ? e.ObjEntity : 0, e.Kind == Kind.SelectedTarget ? e.Slot : 0);
+            level._CurrentCommand = e.Kind == Kind.MayorVote || e.Kind == Kind.Gift || e.Kind == Kind.FoundHq || e.Kind == Kind.HouseLevel || e.Kind == Kind.Dev || e.Kind == Kind.Card ? null : ResolveCommand(e.CommandId, e.Kind == Kind.SelectedTarget ? e.ObjEntity : 0, e.Kind == Kind.SelectedTarget ? e.Slot : 0);
             level._WasCurrentCommandActivated = e.WasActivated;
             var target = new ZXCommandTarget(e.TargetPosition)
             {
@@ -645,6 +645,9 @@ namespace TABMultiplayer.Determinism
                         break;
                     case Kind.FoundHq: // ObjEntity = the start unit; They Hunger's Command Center where it stands; no game command
                         TABMultiplayer.Settlements.Founding.Apply(OrderPlayer, e.ObjEntity);
+                        break;
+                    case Kind.Card: // Slot = the action (0 draw, 1 pick, 2 reroll), ObjEntity = the offer it was meant for, CommandId = the card; They Hunger's unit cards; no game command
+                        TABMultiplayer.Settlements.UnitCards.Apply(OrderPlayer, e.Slot, (long)e.ObjEntity, e.CommandId);
                         break;
                     case Kind.Dev: // Slot = the tool, CommandId = its argument; They Hunger's developer mode (Ctrl+F10); no game command
                         TABMultiplayer.UI.DevMode.Apply(OrderPlayer, e.Slot, e.CommandId);

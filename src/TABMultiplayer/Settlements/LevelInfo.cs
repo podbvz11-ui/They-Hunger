@@ -12,10 +12,10 @@ namespace TABMultiplayer.Settlements
     /// <summary>
     /// The selection panel shows what the upgrades give (user 2026-12-11 evening: "모든 업그레이드가 건물이나 유닛 정보에도
     /// 적용되게"). The game reads most of its numbers from the shared parameters, which the levels leave alone:
-    ///  - the name says the level: "(레벨 3)" on a building of a levelled kind, "(강화 2단계)" on a soldier, "(벽 2단계)" on
-    ///    the Command Center;
+    ///  - the name says the level: "(레벨 3)" on a building of a levelled kind, the cards on a soldier ("(공격+6% 공속+5%)",
+    ///    and an old save's "강화 2단계"), "(벽 2단계)" on the Command Center;
     ///  - storage: the level's storage (BuildingLevels.StoragePatch adds it to the settlement's);
-    ///  - attack damage: the soldier's strengthened damage (UnitLevels.AttackPatch);
+    ///  - attack damage: the soldier's strengthened damage (UnitLevels.AttackPatch, then UnitCards.AttackPatch);
     ///  - life: WallLevels.LifeDisplayPatch (zombie toughness, walls, soldiers).
     /// Workers, gold, food, energy, wood, stone, iron and oil come from the building's own totals, which have the level
     /// already. UI only: nothing of the simulation changes.
@@ -33,8 +33,11 @@ namespace TABMultiplayer.Settlements
             }
             if (e is HumanArmyUnit)
             {
-                int u = UnitLevels.LevelOf(BuildingLevels.OwnerOf(e), UnitLevels.KindOf(e));
-                return u > 1 ? " (강화 " + u + "단계)" : null;
+                int u = UnitLevels.LevelOf(BuildingLevels.OwnerOf(e), UnitLevels.KindOf(e)); // old saves' strengthening
+                int atk = UnitCards.BonusOf(e, UnitCards.Stat.Attack), spd = UnitCards.BonusOf(e, UnitCards.Stat.Speed), rng = UnitCards.BonusOf(e, UnitCards.Stat.Range);
+                string cards = (atk > 0 ? " 공격+" + atk + "%" : "") + (spd > 0 ? " 공속+" + spd + "%" : "") + (rng > 0 ? " 사거리+" + rng + "%" : "");
+                string level = u > 1 ? "강화 " + u + "단계" + (cards.Length > 0 ? "," : "") : "";
+                return level.Length + cards.Length > 0 ? " (" + (level + cards).Trim() + ")" : null;
             }
             if (!BuildingLevels.IsLevelable(e)) return null;
             int l = BuildingLevels.LevelOf(e);
@@ -89,8 +92,10 @@ namespace TABMultiplayer.Settlements
                 }
                 else if (ReferenceEquals(f.Help, ZXFeaturesManager._HelpAttackDamage) && e is HumanArmyUnit u)
                 {
-                    int pct = UnitLevels.AttackPercentOf(u), damage = u.DefaultAttackCommand?.get_Params()?.Damage ?? 0;
-                    if (pct > 100 && damage > 0) text = (((long)damage * pct + 50) / 100).ToString(CultureInfo.InvariantCulture);
+                    int pct = UnitLevels.AttackPercentOf(u), card = UnitCards.BonusOf(u, UnitCards.Stat.Attack), damage = u.DefaultAttackCommand?.get_Params()?.Damage ?? 0;
+                    long shown = ((long)damage * pct + 50) / 100; // as the attack: the levels, then the cards
+                    if (card > 0) shown = (shown * (100 + card) + 50) / 100;
+                    if ((pct > 100 || card > 0) && damage > 0) text = shown.ToString(CultureInfo.InvariantCulture);
                 }
                 if (text == null || f.Text == text) continue;
                 f.Text = text;

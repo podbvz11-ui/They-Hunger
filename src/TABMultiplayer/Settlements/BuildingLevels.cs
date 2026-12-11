@@ -66,6 +66,7 @@ namespace TABMultiplayer.Settlements
             lock (Gate) { Levels.Clear(); OldLevels.Clear(); }
             WallLevels.Clear();
             UnitLevels.Clear();
+            UnitCards.Clear();
             _test = null;
             _testOthers.Clear();
             _testSubmitted.Clear();
@@ -264,7 +265,7 @@ namespace TABMultiplayer.Settlements
         public static string KindName(DXEntity e) => IsHouse(e) ? "집" : (e as ZXEntity)?.get_Params()?.Name ?? e?.Template?.Name ?? "건물";
 
         /// <summary>Settlement <paramref name="s"/> pays <paramref name="cost"/> from its own stock (false: it cannot).</summary>
-        private static bool Pay(int s, ZXResourcesCost cost, string what, Action<string, Color> tell)
+        internal static bool Pay(int s, ZXResourcesCost cost, string what, Action<string, Color> tell)
         {
             int backContext = Settlements.Active ? Settlements.Swap(s) : 0;
             int backEconomy = Settlements.Active ? Economy.Loaded : 0;
@@ -381,16 +382,18 @@ namespace TABMultiplayer.Settlements
             }
             WallLevels.WriteSidecar(sb);
             UnitLevels.WriteSidecar(sb);
+            UnitCards.WriteSidecar(sb);
         }
 
         /// <summary>A sidecar line of the levels: "blevel" (a kind of building), "hlevel" (one building, older saves), "wlevel" (walls), "ulevel" (a kind of unit).</summary>
-        public static bool IsSidecarLine(string key) => key == "blevel" || key == "hlevel" || key == "wlevel" || key == "ulevel";
+        public static bool IsSidecarLine(string key) => key == "blevel" || key == "hlevel" || key == "wlevel" || key == "ulevel" || UnitCards.IsSidecarLine(key);
 
         public static void ReadSidecarLine(string[] f)
         {
             if (f.Length == 0) return;
             if (f[0] == "wlevel") { WallLevels.ReadSidecarLine(f); return; }
             if (f[0] == "ulevel") { UnitLevels.ReadSidecarLine(f); return; }
+            if (UnitCards.IsSidecarLine(f[0])) { UnitCards.ReadSidecarLine(f); return; }
             if (f[0] == "blevel" && f.Length == 4)
             {
                 if (!int.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int s) || s <= 0) return;
@@ -509,7 +512,7 @@ namespace TABMultiplayer.Settlements
             if (!Founding.Founded(own)) return null; // the starting unit shows "본부 건설" there; no upgrades before a Command Center
             bool Mine(Building b) => (!Settlements.Active || Settlements.OwnerOf(b) == own) && b.GetComponent<CBuildable>() == null;
             var o = new Offer();
-            if (CSelectable.get_CurrentEntitySelected() is HumanArmyUnit unit && !unit.Disposed && unit.Team == ZXTeamType.Player
+            if (UnitLevels.ButtonShown && CSelectable.get_CurrentEntitySelected() is HumanArmyUnit unit && !unit.Disposed && unit.Team == ZXTeamType.Player
                 && (!Settlements.Active || Settlements.OwnerOf(unit) == own))
             {
                 // A soldier: its kind of unit, for the whole settlement.
@@ -679,6 +682,7 @@ namespace TABMultiplayer.Settlements
         public static void OnTickEnd(long tick, long at)
         {
             ResolveOldLevels(); // an older save's lines, once (nothing to do afterwards)
+            UnitCards.OnTickEnd(tick, at);
             if (at <= 0 || tick < at) return;
             long t = tick - at;
             if (t == 0) Place();
@@ -687,7 +691,7 @@ namespace TABMultiplayer.Settlements
             if (t % 30 == 0 && t <= 450) Report("t+" + t);
             if (t == 300) StartUpgrade();
             if (t == 310) { CBuildable b = Current().GetComponent<CBuildable>(); if (b != null) b.BuildingFactor = 0.99f; }
-            if (t == 600) { WallTest(); UnitTest(); }
+            if (t == 600) { WallTest(); UnitTest(); UnitCards.Test(_testUnit); }
             if (t > 600 && t <= 900 && t % 60 == 0) WallReport("t+" + t);
         }
 
@@ -868,7 +872,7 @@ namespace TABMultiplayer.Settlements
                 else Log.Info("UnitLevels test: no ranger placed");
                 ZXLevelState st = ZXLevelState.get_Current();
                 st.UpdateResourcesStats(); // the warehouse's storage, before the stock that fills it
-                st.Wood += 5000; st.Stone += 5000; st.Iron += 5000; st.Gold += 50000;
+                st.Wood += 5000; st.Stone += 5000; st.Iron += 5000; st.Gold += 50000; st.Oil += 500; // oil: the unit cards' reroll
                 if (_test != null) Log.Info("BuildingLevels test: tent #" + _test.ID + " at " + _test.Cell + ", owner " + Settlements.OwnerOf(_test) + ", cost of level 1 -> 2: " + CostText(Cost(_test, 1))
                                             + "; " + string.Join(", ", _testOthers.Select(o => o.Template?.Name + " #" + o.ID + " at " + o.Cell)));
             }
@@ -965,7 +969,7 @@ namespace TABMultiplayer.Settlements
                 return;
             }
             // The ranger's kind to level 2 (one order on the soldier).
-            if (_testUnit != null && !_testUnit.Disposed && _testUnitSent == 0)
+            if (UnitLevels.ButtonShown && _testUnit != null && !_testUnit.Disposed && _testUnitSent == 0)
             {
                 _testUnitSent = 1;
                 _testSubmittedAt = DeterministicClock.Ticks;
