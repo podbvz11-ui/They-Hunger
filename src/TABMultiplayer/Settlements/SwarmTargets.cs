@@ -23,13 +23,19 @@ namespace TABMultiplayer.Settlements
     /// </summary>
     internal static class SwarmTargets
     {
+        /// <summary>
+        /// A settlement game, or a They Hunger game alone: there the game's own target is the map's middle (the editor's
+        /// Command Center stood there; now the zombie base), so its waves would stay at the base.
+        /// </summary>
+        private static bool On => Settlements.Active || Founding.Enabled;
+
         private static long _cacheTick = -1;
         private static List<CommandCenter> _standing = new List<CommandCenter>();
 
         /// <summary>Fill the per-tick cache before zombies read it on many threads (ParallelZombies).</summary>
         internal static void Warm()
         {
-            if (Settlements.Active) Standing();
+            if (On) Standing();
         }
 
         /// <summary>One standing Command Center per settlement, in settlement order (rebuilt once per tick).</summary>
@@ -44,7 +50,7 @@ namespace TABMultiplayer.Settlements
                 if (!(e is CommandCenter cc) || cc.Disposed || cc.Infected) continue;
                 CLife life = cc.get_CLife();
                 if (life == null || !life.IsAlive) continue;
-                int s = Settlements.OwnerOf(cc);
+                int s = Settlements.Active ? Settlements.OwnerOf(cc) : cc.Team == ZXTeamType.Player ? 1 : 0;
                 if (s <= 0 || Defeat.HasFallen(s)) continue;
                 if (!bySettlement.TryGetValue(s, out CommandCenter have) || cc.ID < have.ID) bySettlement[s] = cc;
             }
@@ -74,7 +80,7 @@ namespace TABMultiplayer.Settlements
 
         internal static CommandCenter TargetFor(DXEntity zombie)
         {
-            if (!Settlements.Active || zombie == null || !(zombie is Zombie)) return null;
+            if (!On || zombie == null || !(zombie is Zombie)) return null;
             return Pick(zombie, Standing());
         }
 

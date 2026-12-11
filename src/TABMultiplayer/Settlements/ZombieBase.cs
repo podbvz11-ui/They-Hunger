@@ -59,7 +59,10 @@ namespace TABMultiplayer.Settlements
         }
 
         /// <summary>How the players hear of a wave: not (a part that comes with an announced one), message and minimap skull, or also the countdown.</summary>
-        private enum Notice { Silent, Announced, Boss }
+        private enum Notice { Silent, Announced, Boss, Final }
+
+        /// <summary>Wave names the wave line (GameEnd.Info) looks for; saved with the level events, so never translated.</summary>
+        public const string RegularWave = "Zombie wave", BossWave = "Boss wave", FinalWave = "Final wave";
 
         private const int Day = 24;
 
@@ -78,15 +81,21 @@ namespace TABMultiplayer.Settlements
         /// </summary>
         private static readonly Wave[] Waves =
         {
-            new Wave("Zombie wave", 5 * Day, 12, 0.015f, 3f, Notice.Announced,
+            new Wave(RegularWave, 5 * Day, 12, 0.015f, 3f, Notice.Announced,
                      "ZombieWeakA( 4 )", "ZombieWeakB( 3 )", "ZombieWeakC( 3 )", "ZombieWorkerA( 2 )", "ZombieWorkerB( 2 )"),
             new Wave("Zombie wave: soldiers", 10 * Day, 12, 0.015f, 3f, Notice.Silent, "ZombieMediumA( 2 )", "ZombieMediumB( 2 )", "ZombieDressedA( 2 )"),
             new Wave("Zombie wave: strong", 15 * Day, 12, 0.015f, 3f, Notice.Silent, "ZombieStrongA( 1-2 )", "ZombieHarpy( 1-2 )"),
             new Wave("Zombie wave: venom", 20 * Day, 12, 0.015f, 3f, Notice.Silent, "ZombieVenom( 1-2 )", "ZombieHarpy( 1 )"),
             new Wave("Zombie wave: giant", 35 * Day, Day, 0.02f, 2f, Notice.Silent, "ZombieGiant( 1 )"),
-            new Wave("Boss wave", 10 * Day, 10 * Day, 0.5f, 10f, Notice.Boss,
+            new Wave(BossWave, 10 * Day, 10 * Day, 0.5f, 10f, Notice.Boss,
                      "ZombieGiant( 1 )", "ZombieDressedA( 8 )", "ZombieMediumB( 8 )", "ZombieStrongA( 3 )", "ZombieHarpy( 3 )", "ZombieVenom( 0-2 )"),
             new Wave("Boss wave: mutant", 30 * Day, 10 * Day, 0.5f, 5f, Notice.Silent, "ZombieMutant( 1 )"),
+            // The final wave (GameEnd): once, on the last day, announced half a day ahead with the countdown. Whoever still
+            // stands GameEnd.HoldHours later has survived the game. Not the game's FinalSwarm: that one only ends when every
+            // zombie on the map is dead, which the waves that keep coming never allow.
+            new Wave(FinalWave, GameEnd.FinalDay * Day, 0, 0f, 0f, Notice.Final,
+                     "ZombieGiant( 3 )", "ZombieMutant( 2 )", "ZombieDressedA( 25 )", "ZombieMediumB( 25 )", "ZombieStrongA( 12 )",
+                     "ZombieHarpy( 12 )", "ZombieVenom( 8 )", "ZombieWeakA( 60 )") { Repetitions = 1 },
         };
 
         /// <summary>
@@ -116,9 +125,9 @@ namespace TABMultiplayer.Settlements
                 bool told = w.Notice != Notice.Silent;
                 ev.AutoNotifyPlayer = told;
                 ev.ShowMiniMapIndicator = told;
-                ev.ShowCountdown = w.Notice == Notice.Boss;
+                ev.ShowCountdown = w.Notice == Notice.Boss || w.Notice == Notice.Final;
                 ev.ShowAsNextSwarm = told;
-                if (told) ev.TimeToNotifyInAdvance = w.Notice == Notice.Boss ? "8h" : "2h";
+                if (told) ev.TimeToNotifyInAdvance = w.Notice == Notice.Final ? "12h" : w.Notice == Notice.Boss ? "8h" : "2h";
                 for (int k = 0; k < w.Zombies.Length; k++) SetZombies(ev, k + 1, w.Zombies[k]);
                 extension.LevelEvents.Add(ev);
             }
@@ -193,7 +202,7 @@ namespace TABMultiplayer.Settlements
             if (zombies.Count == 0) { Log.Info("ZombieBase: tick " + tick + ": no wave zombies"); return; }
             if (_waveTick < 0) _waveTick = tick;
             var near = zombies.Count(z => Math.Abs(z.CellX - m.X) <= Size && Math.Abs(z.CellY - m.Y) <= Size);
-            var byTarget = zombies.GroupBy(z => SwarmTargets.TargetFor(z) is CommandCenter cc ? Settlements.OwnerOf(cc) : 0)
+            var byTarget = zombies.GroupBy(z => SwarmTargets.TargetFor(z) is CommandCenter cc ? (Settlements.Active ? Settlements.OwnerOf(cc) : 1) : 0)
                                   .OrderBy(gr => gr.Key)
                                   .Select(gr => "s" + gr.Key + "=" + gr.Count() + " (avg " + (int)gr.Average(z => Math.Sqrt((z.CellX - m.X) * (z.CellX - m.X) + (z.CellY - m.Y) * (z.CellY - m.Y))) + " cells out)");
             Log.Info("ZombieBase: tick " + tick + ": " + zombies.Count + " wave zombies, " + near + " still at the base; by target " + string.Join(", ", byTarget));

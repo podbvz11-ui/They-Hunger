@@ -276,6 +276,9 @@ namespace TABMultiplayer
         /// <summary>Test only (They Hunger map): at this tick, put a tent and a sawmill of settlement 2 (of 1 alone) down; its player levels them to 7 with orders, then it is upgraded (HouseLevels).</summary>
         public int TestHouseUpgradeAtTick { get; private set; }
 
+        /// <summary>Test only (They Hunger map): at this tick the game's end comes (as on the last day: everyone still standing has survived).</summary>
+        public int TestGameEndAtTick { get; private set; }
+
         /// <summary>Test only (They Hunger map): at this tick, log whether settlement 1 may build far from its Command Center in its stronghold.</summary>
         public int TestStrongholdBuildAtTick { get; private set; }
 
@@ -743,6 +746,7 @@ RestoreSaveOnStart =
                 config.TestVenomGap = GetBool(values, "TestVenomGap", false);
                 config.TestFarmAtTick = GetInt(values, "TestFarmAtTick", 0);
                 config.TestHouseUpgradeAtTick = GetInt(values, "TestHouseUpgradeAtTick", 0);
+                config.TestGameEndAtTick = GetInt(values, "TestGameEndAtTick", 0);
                 config.TestStrongholdBuildAtTick = GetInt(values, "TestStrongholdBuildAtTick", 0);
                 config.TestPlayerOverview = GetBool(values, "TestPlayerOverview", false);
                 config.TestViewAllyAtTick = GetInt(values, "TestViewAllyAtTick", 0);

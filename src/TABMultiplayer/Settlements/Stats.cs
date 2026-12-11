@@ -95,7 +95,10 @@ namespace TABMultiplayer.Settlements
         /// <summary>A row per player (name and settlement, result, the settlement's numbers); the first row is the header.</summary>
         public static List<string[]> Rows(bool won)
         {
-            var rows = new List<string[]> { Headers };
+            // They Hunger sends no resources (Gifts is off): its last column is the wall level instead.
+            string[] headers = (string[])Headers.Clone();
+            if (Founding.Enabled) headers[headers.Length - 1] = "벽 단계";
+            var rows = new List<string[]> { headers };
             foreach (Net.Session.Slot slot in Net.Session.Slots.Where(x => x.Taken))
             {
                 int s = Settlements.SettlementOfPlayer(slot.Player);
@@ -107,7 +110,7 @@ namespace TABMultiplayer.Settlements
                 rows.Add(new[]
                 {
                     name + " (" + s + ")", result, Get(ZombiesKilled, s).ToString(), Economy.Value(s, "_MaxColonists").ToString(),
-                    Get(UnitsLost, s).ToString(), Get(BuildingsLost, s).ToString(), Get(Sent, s).ToString(),
+                    Get(UnitsLost, s).ToString(), Get(BuildingsLost, s).ToString(), Founding.Enabled ? WallLevels.LevelOf(s).ToString() : Get(Sent, s).ToString(),
                 });
             }
             return rows;

@@ -89,6 +89,7 @@ namespace TABMultiplayer.Settlements
             VersusFog.Reset();
             SwarmTargets.Reset();
             ZombieBase.Reset();
+            GameEnd.Reset();
             Stats.Reset();
             Defeat.Reset();
             Colors.Reset();
@@ -757,7 +758,7 @@ namespace TABMultiplayer.Settlements
             private static void Prefix(DXEntity entity, out int __state)
             {
                 __state = _context;
-                if (!Active) return;
+                if (!Active) { if (Founding.Enabled) Updating = entity; return; } // They Hunger alone: swarm targets only
                 Updating = entity;
                 // No lock for decoration, effects and zombies (speed; zombies update on many threads at once).
                 _context = entity is ZXEntity z && z._Team == ZXTeamType.Player ? OwnerOf(entity) : 0;
