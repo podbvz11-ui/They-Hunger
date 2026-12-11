@@ -34,6 +34,7 @@ namespace TABMultiplayer.Settlements
         {
             _checked = false;
             _waveTick = -1;
+            LastCell.Clear();
         }
 
         /// <summary>The base's unit generator (level events name their generators).</summary>
@@ -72,7 +73,10 @@ namespace TABMultiplayer.Settlements
         /// <summary>The days the stronger kinds and the bosses come in a game of final day F (Waves; the rules window).</summary>
         public struct Schedule
         {
-            public int Soldiers, Strong, Venom, Giant, BossEvery, FirstBoss, Mutant;
+            public int Soldiers, Strong, Venom, Giant, BossEvery, FirstBoss, BossGiant, Mutant;
+
+            /// <summary>The first boss day on or after <paramref name="day"/>.</summary>
+            private int BossDay(int day) => day <= FirstBoss ? FirstBoss : FirstBoss + (day - FirstBoss + BossEvery - 1) / BossEvery * BossEvery;
 
             public static Schedule For(int f)
             {
@@ -85,8 +89,11 @@ namespace TABMultiplayer.Settlements
                     Venom = HungerRules.DayAt(f, 0.20f, FirstWaveDay + 5),
                     Giant = HungerRules.DayAt(f, 0.35f, FirstWaveDay + 10),
                 };
-                int m = HungerRules.DayAt(f, 0.30f, s.FirstBoss);
-                s.Mutant = s.FirstBoss + (m - s.FirstBoss + s.BossEvery - 1) / s.BossEvery * s.BossEvery; // on a boss day
+                // The first boss waves come without a giant (user 2026-12-11: it broke the gates too easily), at least the
+                // first two; the mutant after the giant.
+                s.BossGiant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.30f, s.FirstBoss), s.FirstBoss + 2 * s.BossEvery));
+                s.Mutant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.45f, s.FirstBoss), s.BossGiant + s.BossEvery));
+                s.Giant = Math.Max(s.Giant, s.BossGiant); // the daily giant not before the boss's
                 return s;
             }
         }
@@ -99,8 +106,9 @@ namespace TABMultiplayer.Settlements
         ///  - the wave: every 12 hours from day 5, announced (message and minimap skull 2 hours ahead). Stronger kinds join
         ///    it as silent parts at the same hours: soldiers and runners from 10 % of F, fat ones and harpies from 15 %,
         ///    venom from 20 %, a giant once a day from 35 % (at F = 100: days 10, 15, 20, 35);
-        ///  - the boss wave: every F / 10 days (at least 5, the first never before day 10) with the countdown: a giant and its escort, from 30 % of F a
-        ///    mutant too;
+        ///  - the boss wave: every F / 10 days (at least 5, the first never before day 10) with the countdown: a horde of
+        ///    elite and colonist zombies; a giant joins it from 30 % of F but never in the first two (user 2026-12-11: early
+        ///    giants broke the gates too easily), a mutant from 45 % (at F = 100: bosses from day 10, giant 30, mutant 50);
         ///  - number: the wave's parts grow evenly to MaxGrowth more by day F (the wave 4 × its first count), the bosses
         ///    by half their first count each time;
         ///  - life: HungerRules.ToughPerDay (WallLevels.ZombiePercent).
@@ -111,7 +119,7 @@ namespace TABMultiplayer.Settlements
         {
             int f = HungerRules.FinalDay;
             Schedule d = Schedule.For(f);
-            int bossEvery = d.BossEvery, firstBoss = d.FirstBoss, soldiers = d.Soldiers, strong = d.Strong, venom = d.Venom, giant = d.Giant, mutant = d.Mutant;
+            int bossEvery = d.BossEvery, firstBoss = d.FirstBoss, soldiers = d.Soldiers, strong = d.Strong, venom = d.Venom, giant = d.Giant, bossGiant = d.BossGiant, mutant = d.Mutant;
             // Growth per repetition: MaxGrowth more by the final day.
             float Grow(float max, int fromDay, int everyH) => max / Math.Max(1, (f - fromDay) * Day / everyH);
             return new[]
@@ -123,8 +131,10 @@ namespace TABMultiplayer.Settlements
                 new Wave("Zombie wave: strong", strong * Day, 12, Grow(3f, strong, 12), 3f, Notice.Silent, "ZombieStrongA( 1-2 )", "ZombieHarpy( 1-2 )"),
                 new Wave("Zombie wave: venom", venom * Day, 12, Grow(3f, venom, 12), 3f, Notice.Silent, "ZombieVenom( 1-2 )", "ZombieHarpy( 1 )"),
                 new Wave("Zombie wave: giant", giant * Day, Day, Grow(2f, giant, Day), 2f, Notice.Silent, "ZombieGiant( 1 )"),
+                // The boss wave: a horde (more of them than the giant it once had) and, from bossGiant on, the giant.
                 new Wave(BossWave, firstBoss * Day, bossEvery * Day, 0.5f, 10f, Notice.Boss,
-                         "ZombieGiant( 1 )", "ZombieDressedA( 8 )", "ZombieMediumB( 8 )", "ZombieStrongA( 3 )", "ZombieHarpy( 3 )", "ZombieVenom( 0-2 )"),
+                         "ZombieDressedA( 8 )", "ZombieMediumB( 8 )", "ZombieWorkerA( 8 )", "ZombieWorkerB( 8 )", "ZombieStrongA( 3 )", "ZombieHarpy( 3 )", "ZombieVenom( 0-2 )"),
+                new Wave("Boss wave: giant", bossGiant * Day, bossEvery * Day, 0.5f, 5f, Notice.Silent, "ZombieGiant( 1 )"),
                 new Wave("Boss wave: mutant", mutant * Day, bossEvery * Day, 0.5f, 5f, Notice.Silent, "ZombieMutant( 1 )"),
                 // The final wave (GameEnd): once, on the final day, announced half a day ahead with the countdown. Whoever
                 // still stands GameEnd.HoldHours later has survived the game. Not the game's FinalSwarm: that one only ends
@@ -207,7 +217,9 @@ namespace TABMultiplayer.Settlements
                 MoveGenerators();
             }
             int waveAt = Determinism.DeterminismTest.CurrentConfig?.TestWaveAtTick ?? 0;
-            if (waveAt > 0 && tick >= waveAt && (tick - waveAt) % 150 == 0 && tick - waveAt <= 1800) ReportZombies(tick);
+            int track = Determinism.DeterminismTest.CurrentConfig?.TestWaveTrackTicks ?? 0;
+            int every = track > 1800 ? 300 : 150;
+            if (waveAt > 0 && tick >= waveAt && (tick - waveAt) % every == 0 && tick - waveAt <= Math.Max(1800, track)) ReportZombies(tick);
         }
 
         private static void MoveGenerators()
@@ -238,13 +250,37 @@ namespace TABMultiplayer.Settlements
             Point m = Middle;
             var zombies = DXGame.Current.EntitiesOfType(typeof(Zombie)).OfType<Zombie>().Where(z => !z.Disposed && z.AttackCommandCenter).OrderBy(z => z.ID).ToList();
             if (zombies.Count == 0) { Log.Info("ZombieBase: tick " + tick + ": no wave zombies"); return; }
-            if (_waveTick < 0) _waveTick = tick;
+            if (_waveTick < 0)
+            {
+                _waveTick = tick;
+                // Once: each kind's speeds and whether it runs (a run animation) or only walks.
+                foreach (var kind in zombies.GroupBy(z => z.Template?.Name ?? z.GetType().Name).OrderBy(g => g.Key))
+                {
+                    ZXEntityDefaultParams p = kind.First().get_Params();
+                    Log.Info("ZombieBase: kind " + kind.Key + ": walk " + p.WalkSpeed + ", run " + p.RunSpeed + ", run animation " + p.TimeAniRun
+                             + (p.TimeAniRun > 0 ? " (runs)" : " (walks only)") + ", jumps " + p.CanJump + ", life " + p.Life);
+                }
+            }
             var near = zombies.Count(z => Math.Abs(z.CellX - m.X) <= Size && Math.Abs(z.CellY - m.Y) <= Size);
-            var byTarget = zombies.GroupBy(z => SwarmTargets.TargetFor(z) is CommandCenter cc ? (Settlements.Active ? Settlements.OwnerOf(cc) : 1) : 0)
-                                  .OrderBy(gr => gr.Key)
-                                  .Select(gr => "s" + gr.Key + "=" + gr.Count() + " (avg " + (int)gr.Average(z => Math.Sqrt((z.CellX - m.X) * (z.CellX - m.X) + (z.CellY - m.Y) * (z.CellY - m.Y))) + " cells out)");
+            var byTarget = zombies.GroupBy(z => SwarmTargets.TargetFor(z) as CommandCenter)
+                                  .OrderBy(gr => gr.Key == null ? 0 : (Settlements.Active ? Settlements.OwnerOf(gr.Key) : 1))
+                                  .Select(gr =>
+                                  {
+                                      CommandCenter cc = gr.Key;
+                                      string who = cc == null ? "none" : "s" + (Settlements.Active ? Settlements.OwnerOf(cc) : 1);
+                                      if (cc == null) return who + "=" + gr.Count();
+                                      var d = gr.Select(z => Math.Sqrt((double)(z.CellX - cc.CellX) * (z.CellX - cc.CellX) + (double)(z.CellY - cc.CellY) * (z.CellY - cc.CellY))).ToList();
+                                      int still = gr.Count(z => LastCell.TryGetValue(z.ID, out Point c) && c == z.Cell);
+                                      int noTarget = gr.Count(z => z.get_CMovable()?.TargetPosition == null);
+                                      return who + "=" + gr.Count() + " (to its HQ avg " + (int)d.Average() + ", nearest " + (int)d.Min() + ", within 15: " + d.Count(x => x <= 15)
+                                             + ", not moved since last: " + still + ", no move target: " + noTarget + ")";
+                                  });
             Log.Info("ZombieBase: tick " + tick + ": " + zombies.Count + " wave zombies, " + near + " still at the base; by target " + string.Join(", ", byTarget));
+            LastCell.Clear();
+            foreach (Zombie z in zombies) LastCell[z.ID] = z.Cell;
         }
+
+        private static readonly Dictionary<ulong, Point> LastCell = new Dictionary<ulong, Point>();
 
         private static string Rect(RectangleF r) => "(" + (int)r.X + "," + (int)r.Y + " " + (int)r.Width + "x" + (int)r.Height + ")";
     }

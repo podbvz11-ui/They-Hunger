@@ -26,7 +26,7 @@ namespace TABMultiplayer.Settlements
     /// B. Building levels: every economy building (houses, sawmills, quarries, farms, hunters, fishermen, mills and power
     ///    plants, oil platforms, warehouses; not the Command Center) has a level from 1 up, without a limit (user
     ///    2026-12-11: more buildings give only so much, levels are the way past it). Level L multiplies what the building
-    ///    gives (workers, gold, food, energy, wood, stone, iron, oil, storage; a house's food need too) by
+    ///    gives (workers, gold, food, energy, wood, stone, iron, oil, storage; not a house's food need, user 2026-12-11) by
     ///    1 + <see cref="LevelStep"/> × (L − 1). Level L → L + 1 costs the building's cost × L and applies at once. Each
     ///    player's levels are their own buildings', paid by their own settlement (user 2026-12-11). The game's own
     ///    upgrades (tent → wooden house, quarry → advanced quarry, ...) keep the level.
@@ -35,7 +35,7 @@ namespace TABMultiplayer.Settlements
     ///
     /// Simulation: the button sends a lockstep order (InputCapture kind HouseLevel, its name from when only houses had
     /// levels); every PC applies it at the same frame start. Levels are saved next to the save (sidecar "hlevel" lines;
-    /// a game of one player too). A and B only change what GetResourcesAtAreaFor, TotalFoodNeeded and the storage total
+    /// a game of one player too). A and B only change what GetResourcesAtAreaFor and the storage total
     /// give, which every PC computes the same.
     /// </summary>
     internal static class BuildingLevels
@@ -318,18 +318,8 @@ namespace TABMultiplayer.Settlements
                 __result.Oil = Scale(__result.Oil, level);
             }
         }
-
-        [HarmonyPatch(typeof(Building), nameof(Building.TotalFoodNeeded), MethodType.Getter)]
-        private static class FoodNeedPatch
-        {
-            [HarmonyPostfix]
-            private static void Postfix(Building __instance, ref int __result)
-            {
-                if (__result <= 0 || !Founding.Enabled || !IsHouse(__instance)) return;
-                int level = LevelOf(__instance);
-                if (level > 1) __result = Scale(__result, level);
-            }
-        }
+        // A level costs no food (user 2026-12-11): a house's food need stays the game's at every level (the FoodNeedPatch of
+        // 2026-12-11 morning scaled it).
 
         /// <summary>
         /// Warehouses (and anything else that stores): the game adds each building type's storage to the total
@@ -422,9 +412,25 @@ namespace TABMultiplayer.Settlements
 
         // ---------------- the button (UI only) ----------------
 
-        private static ZXButtonScreen _button;
-        private static DXObject _parent;
-        private static string _shownKey = "";
+        /// <summary>
+        /// The level-up / strengthening button sits in the game's command panel at the bottom (user 2026-12-11: "아래 건물
+        /// 정보 ui에 있는 버튼칸에 추가"; before, a wide button above it hid the view): the first free slot of the 5 × 3
+        /// grid, with the upgrade icon, the current level in its corner and the details in its tooltip. Clicking it sends
+        /// the lockstep level order(s), as the old button did. UI only.
+        /// </summary>
+        private sealed class Offer
+        {
+            public string Title, Description, Key;
+            public ZXResourcesCost Cost;
+            public int Level;
+            public bool Unit, Walls;
+            public readonly List<KeyValuePair<ulong, int>> Orders = new List<KeyValuePair<ulong, int>>();
+        }
+
+        /// <summary>The Tag of our slot in the command panel.</summary>
+        private static readonly object SlotTag = new object();
+        private static Offer _shown;
+        private static string _shownKey = "", _loggedKey = "";
         private static int _frame, _buttonLogs;
 
         /// <summary>
@@ -455,7 +461,6 @@ namespace TABMultiplayer.Settlements
                 Add("철", b.TotalIronSupply, l);
                 Add("석유", b.TotalOilSupply, l);
                 Add("저장", 0, l, exact: true, baseValue: b.get_Params()?.ResourcesStorage ?? 0);
-                if (IsHouse(b)) Add("식량 소비", b.TotalFoodNeeded, l);
             }
             return string.Join(", ", order.Select(k => k + " " + now[k] + "→" + next[k]));
         }
@@ -485,23 +490,27 @@ namespace TABMultiplayer.Settlements
             return list;
         }
 
-        /// <summary>The text of the button (and the orders it sends), for the selection; null: no button.</summary>
-        private static string ButtonFor(int own, out List<KeyValuePair<ulong, int>> orders, out string key)
+        /// <summary>The button (and the orders it sends) for the local selection; null: none.</summary>
+        private static Offer OfferFor(int own)
         {
-            orders = new List<KeyValuePair<ulong, int>>();
-            key = "";
             if (!Founding.Founded(own)) return null; // the starting unit shows "본부 건설" there; no upgrades before a Command Center
             bool Mine(Building b) => (!Settlements.Active || Settlements.OwnerOf(b) == own) && b.GetComponent<CBuildable>() == null;
+            var o = new Offer();
             if (CSelectable.get_CurrentEntitySelected() is HumanArmyUnit unit && !unit.Disposed && unit.Team == ZXTeamType.Player
                 && (!Settlements.Active || Settlements.OwnerOf(unit) == own))
             {
                 // A soldier: its kind of unit, for the whole settlement.
                 string uk = UnitLevels.KindOf(unit);
                 int ul = UnitLevels.LevelOf(own, uk);
-                orders.Add(new KeyValuePair<ulong, int>(unit.ID, ul));
-                return UnitLevels.KindName(unit) + " 강화 " + ul + " → " + (ul + 1) + " (모든 " + UnitLevels.KindName(unit) + ", " + CostText(UnitLevels.Cost(unit, ul)) + ") · 공격력 "
-                       + UnitLevels.AttackPercent(uk, ul) + "% → " + UnitLevels.AttackPercent(uk, ul + 1) + "%, 체력 "
-                       + UnitLevels.LifePercent(uk, ul) + "% → " + UnitLevels.LifePercent(uk, ul + 1) + "%";
+                o.Orders.Add(new KeyValuePair<ulong, int>(unit.ID, ul));
+                o.Unit = true;
+                o.Level = ul;
+                o.Cost = UnitLevels.Cost(unit, ul);
+                o.Title = UnitLevels.KindName(unit) + " 강화 " + ul + " → " + (ul + 1) + "단계";
+                o.Description = "모든 " + UnitLevels.KindName(unit) + "\n공격력 " + UnitLevels.AttackPercent(uk, ul) + "% → " + UnitLevels.AttackPercent(uk, ul + 1)
+                                + "%\n체력 " + UnitLevels.LifePercent(uk, ul) + "% → " + UnitLevels.LifePercent(uk, ul + 1) + "%";
+                o.Key = "unit " + uk + " " + ul + " " + CostText(o.Cost);
+                return o;
             }
             Building first = CSelectable.get_CurrentEntitySelected() as Building;
             List<Building> selected = SelectedBuildings();
@@ -510,22 +519,34 @@ namespace TABMultiplayer.Settlements
             if (first is CommandCenter)
             {
                 int wl = WallLevels.LevelOf(own);
-                orders.Add(new KeyValuePair<ulong, int>(first.ID, wl));
-                key = "walls " + wl;
-                return "벽 강화 " + wl + " → " + (wl + 1) + "단계 (" + CostText(WallLevels.Cost(wl)) + ") · 벽·성문 내구도와 수리 속도 "
-                       + WallLevels.Percent(wl) + "% → " + WallLevels.Percent(wl + 1) + "%";
+                o.Orders.Add(new KeyValuePair<ulong, int>(first.ID, wl));
+                o.Walls = true;
+                o.Level = wl;
+                o.Cost = WallLevels.Cost(wl);
+                o.Title = "벽 강화 " + wl + " → " + (wl + 1) + "단계";
+                o.Description = "모든 벽과 성문\n내구도와 수리 속도 " + WallLevels.Percent(wl) + "% → " + WallLevels.Percent(wl + 1) + "%";
+                o.Key = "walls " + wl + " " + CostText(o.Cost);
+                return o;
             }
             if (!IsLevelable(first)) return null;
             // The level belongs to the kind: every own building of it levels up together.
             string kind = KindOf(first);
             int lv = LevelOf(own, kind);
             List<Building> group = OfKind(own, kind);
-            orders.Add(new KeyValuePair<ulong, int>(first.ID, lv));
+            o.Orders.Add(new KeyValuePair<ulong, int>(first.ID, lv));
+            o.Level = lv;
+            o.Cost = KindCost(group, first, lv);
             string effect = EffectText(group.Where(b => b.GetComponent<CBuildable>() == null).ToList());
-            return KindName(first) + " 레벨업 " + lv + " → " + (lv + 1) + " (" + group.Count + "개 모두, " + CostText(KindCost(group, first, lv)) + ")"
-                   + (effect.Length > 0 ? " · " + effect : "");
+            o.Title = KindName(first) + " 레벨업 " + lv + " → " + (lv + 1);
+            o.Description = KindName(first) + " " + group.Count + "개 모두" + (effect.Length > 0 ? "\n" + effect.Replace(", ", "\n") : "");
+            o.Key = "building " + kind + " " + lv + " " + group.Count + " " + effect + " " + CostText(o.Cost);
+            return o;
         }
 
+        /// <summary>The button's text as the old floating button had it (logs and tests).</summary>
+        private static string TextOf(Offer o) => o.Title + " (" + CostText(o.Cost) + ") · " + o.Description.Replace("\n", ", ");
+
+        /// <summary>Every few frames: when the button would change (a level, a cost, the selection), the panel is refreshed.</summary>
         [HarmonyPatch(typeof(DXGame), "SetCamera")]
         private static class ButtonPatch
         {
@@ -540,45 +561,87 @@ namespace TABMultiplayer.Settlements
         private static void Frame()
         {
             if (++_frame % 6 != 0) return;
-            if (!Founding.Enabled) { if (_button != null) Remove(); return; }
+            if (!Founding.Enabled) { _shown = null; _shownKey = ""; return; }
             TestSend();
             ZXSystem_GameLevel level = ZXSystem_GameLevel.get_Current();
-            DXObject gui = level?._OGUI;
-            int own = Founding.SettlementOf(Net.Lockstep.LocalPlayer);
-            string text = null, key = "";
-            List<KeyValuePair<ulong, int>> orders = null;
-            if (gui != null && DeterminismTest.LevelReady && own > 0 && !Defeat.HasFallen(own))
-                text = ButtonFor(own, out orders, out key);
-            key = text ?? ""; // a new text (other numbers, other selection) makes a new button
-            if (key == _shownKey && (key.Length == 0 || ReferenceEquals(_parent, gui))) return;
-            Remove();
-            _shownKey = key;
-            if (text == null) return;
-            float unitSize = DXScene.ScreenVirtualUnit;
-            _button = new ZXButtonScreen(text)
-            {
-                TextRenderer = TextTemplates.Interface.get_ButtonGreen(),
-                Height = unitSize * 24f,
-                Width = unitSize * Math.Max(260f, Math.Min(900f, 8.5f * text.Length + 30f)),
-            };
-            _button.Update();
-            _button.Location = new PointF(gui.Width * 0.5f - _button.Width / 2f, gui.Height - unitSize * 250f);
-            if (_buttonLogs++ < 30) Log.Info("BuildingLevels: button \"" + text + "\"");
-            List<KeyValuePair<ulong, int>> send = orders;
-            _button.Activated += _ =>
-            {
-                try { foreach (var o in send) Submit(o.Key, o.Value); }
-                catch (Exception ex) { Log.Error("BuildingLevels: sending the order failed", ex); }
-            };
-            gui.AddObject(_button);
-            _parent = gui;
+            if (level == null || !DeterminismTest.LevelReady) return;
+            Offer o = LocalOffer();
+            string key = o?.Key ?? "";
+            if (key == _shownKey) return;
+            try { level.UpdateCommands(); } // the postfix below puts the new button in
+            catch (Exception ex) { Log.Error("BuildingLevels: refreshing the command panel failed", ex); }
         }
 
+        private static Offer LocalOffer()
+        {
+            int own = Founding.SettlementOf(Net.Lockstep.LocalPlayer);
+            if (own <= 0 || Defeat.HasFallen(own)) return null;
+            return OfferFor(own);
+        }
+
+        [HarmonyPatch(typeof(ZXSystem_GameLevel), nameof(ZXSystem_GameLevel.UpdateCommands))]
+        private static class PanelPatch
+        {
+            [HarmonyPostfix]
+            [HarmonyPriority(Priority.Low)] // after the view-only patch has emptied someone else's panel
+            private static void Postfix(ZXSystem_GameLevel __instance)
+            {
+                try { Fill(__instance); }
+                catch (Exception ex) { Log.Error("BuildingLevels: the command panel button failed", ex); _shown = null; }
+            }
+        }
+
+        private static void Fill(ZXSystem_GameLevel level)
+        {
+            _shown = null;
+            _shownKey = "";
+            if (!Founding.Enabled || !DeterminismTest.LevelReady || level._CommandsControl == null) return;
+            Offer o = LocalOffer();
+            if (o == null) return;
+            _shownKey = o.Key; // also when not shown below: no refresh until something changes
+            if (level._CurrentCommand != null || level._SelectedCommandCategory != ZXCommandCategory.None) return; // a target to pick, or a build menu tab
+            ZXControlCommand slot = null;
+            for (int y = 0; y < 3 && slot == null; y++) // the first free slot, row by row
+                for (int x = 0; x < 5 && slot == null; x++)
+                    if (!level._CommandsControl[x, y].Visible) slot = level._CommandsControl[x, y];
+            if (slot == null) { if (_buttonLogs++ < 30) Log.Info("BuildingLevels: no free slot in the command panel for \"" + o.Title + "\""); return; }
+            slot.Reset();
+            slot.Text = o.Walls ? "벽 강화" : o.Unit ? "강화" : "레벨업";
+            slot.Image = o.Walls ? Images.Icons.get__IconRepair() : Images.Icons.get__IconUpgrade();
+            slot.Help = new ZXHelp(o.Title, o.Description, null, null, null, level._PlaceHelpCommands) { ResourcesCost = o.Cost };
+            slot.Tag = SlotTag;
+            slot.ShowCount = true;
+            slot.Count = o.Level;
+            slot.Visible = true;
+            slot.Enabled = true;
+            slot.Update();
+            _shown = o;
+            if (o.Key != _loggedKey && _buttonLogs++ < 30) Log.Info("BuildingLevels: button \"" + TextOf(o) + "\"");
+            _loggedKey = o.Key;
+        }
+
+        [HarmonyPatch(typeof(ZXSystem_GameLevel), nameof(ZXSystem_GameLevel._CommandsManager_OnOptionActivated))]
+        private static class ClickPatch
+        {
+            [HarmonyPrefix]
+            [HarmonyPriority(Priority.First)]
+            private static bool Prefix(ZXControlCommand cc)
+            {
+                if (cc?.Tag != SlotTag) return true;
+                try
+                {
+                    Offer o = _shown;
+                    if (o != null) foreach (var order in o.Orders) Submit(order.Key, order.Value);
+                }
+                catch (Exception ex) { Log.Error("BuildingLevels: sending the order failed", ex); }
+                return false;
+            }
+        }
+
+        /// <summary>The level load: nothing of the last game's button stays.</summary>
         private static void Remove()
         {
-            try { _button?.RemoveFromParent(); } catch { }
-            _button = null;
-            _parent = null;
+            _shown = null;
             _shownKey = "";
         }
 

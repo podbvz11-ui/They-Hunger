@@ -874,6 +874,13 @@ namespace TABMultiplayer.UI
                     break;
                 }
                 case "rulespage": RulesWindow.SelectPage(int.Parse(arg)); break;
+                case "dev": // developer mode: "dev" opens the window, "dev N [arg]" sends tool N's order
+                {
+                    if (string.IsNullOrEmpty(arg)) { DevMode.Show(); break; }
+                    string[] d = arg.Split(' ');
+                    DevMode.TestSend(int.Parse(d[0]), d.Length > 1 ? int.Parse(d[1]) : 0);
+                    break;
+                }
                 case "hunger": // host: They Hunger's rules "finalDay tough waves"
                 {
                     string[] h = arg.Split(' ');

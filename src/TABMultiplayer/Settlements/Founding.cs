@@ -388,6 +388,7 @@ namespace TABMultiplayer.Settlements
                 cc.Cell = spot.Value;
                 cc.AddToScene(); // made for the settlement (Settlements context)
                 unit.Dispose();
+                StartKit.Give(cc, s); // 300 gold and 6 rangers (user 2026-12-11)
             }
             finally
             {

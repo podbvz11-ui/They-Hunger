@@ -29,12 +29,14 @@ namespace TABMultiplayer.Settlements
         private static readonly HashSet<Type> Buildings = new HashSet<Type>
         {
             typeof(CottageHouse), typeof(StoneHouse), typeof(BunkerHouse), typeof(FishermanCottage), typeof(TheGreatTelescope),
+            typeof(MillIron), // the advanced mill: the mill levels up instead (user 2026-12-11)
         };
 
         /// <summary>Research that only unlocks a hidden building.</summary>
         private static readonly HashSet<Type> Research = new HashSet<Type>
         {
             typeof(TechWoodHouse), typeof(TechStoneHouse), typeof(TechBunkerHouse), typeof(TechTheGreatTelescope),
+            typeof(TechIronMill),
         };
 
         /// <summary>Whether They Hunger hides this command (a build, upgrade or research of something it has no use for).</summary>

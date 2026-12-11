@@ -278,6 +278,8 @@ namespace TABMultiplayer
 
         /// <summary>Test only (They Hunger map): at this tick the game's end comes (as on the last day: everyone still standing has survived).</summary>
         public int TestGameEndAtTick { get; private set; }
+        /// <summary>Test only: with TestWaveAtTick, report the wave zombies this many ticks long (default 1800).</summary>
+        public int TestWaveTrackTicks { get; private set; }
 
         /// <summary>Test only (They Hunger map): at this tick, log whether settlement 1 may build far from its Command Center in its stronghold.</summary>
         public int TestStrongholdBuildAtTick { get; private set; }
@@ -749,6 +751,7 @@ RestoreSaveOnStart =
                 config.TestFarmAtTick = GetInt(values, "TestFarmAtTick", 0);
                 config.TestHouseUpgradeAtTick = GetInt(values, "TestHouseUpgradeAtTick", 0);
                 config.TestGameEndAtTick = GetInt(values, "TestGameEndAtTick", 0);
+                config.TestWaveTrackTicks = GetInt(values, "TestWaveTrackTicks", 0);
                 config.TestStrongholdBuildAtTick = GetInt(values, "TestStrongholdBuildAtTick", 0);
                 config.TestPlayerOverview = GetBool(values, "TestPlayerOverview", false);
                 config.TestViewAllyAtTick = GetInt(values, "TestViewAllyAtTick", 0);

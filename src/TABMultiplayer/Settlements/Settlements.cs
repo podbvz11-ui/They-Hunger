@@ -99,6 +99,7 @@ namespace TABMultiplayer.Settlements
             MayorParams.Reset();
             Founding.Reset();
             BuildingLevels.Reset();
+            UI.DevMode.Reset();
             VersusRules.Reset();
             _cameraDone = false;
             _assignLogs = 0;
