@@ -15,8 +15,9 @@ namespace TABMultiplayer.Settlements
     internal static class HungerRules
     {
         public static readonly int[] FinalDays = { 50, 75, 100, 150, 200 };
-        public static readonly int[] ToughChoices = { 0, 1, 2, 3, 4, 5 };           // % per day
-        public static readonly int[] WaveChoices = { 50, 75, 100, 125, 150, 200, 300 }; // % of the wave's zombies
+        // Harder choices added (user 2026-12-12: "웨이브당 좀비 숫자와 좀비체력 배율을 더 높이는걸 추가"): life 6, 8, 10; waves x4, x5.
+        public static readonly int[] ToughChoices = { 0, 1, 2, 3, 4, 5, 6, 8, 10 };           // % per day
+        public static readonly int[] WaveChoices = { 50, 75, 100, 125, 150, 200, 300, 400, 500 }; // % of the wave's zombies
 
         public const int DefaultFinalDay = 100, DefaultTough = 3, DefaultWaves = 100;
 

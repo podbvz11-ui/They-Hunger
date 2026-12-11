@@ -835,6 +835,9 @@ namespace TABMultiplayer.Settlements
                 }
                 Structure store = Put(EntityTemplates.Buildings.get_WareHouse(), Near);
                 if (store != null) _testOthers.Add(store);
+                // A farm (user 2026-12-12: "농장을 레벨업해도 어느순간 식량이 늘지 않는 버그"): its food must follow its level.
+                Structure farm = Put(EntityTemplates.Buildings.get_Farm(), Near);
+                if (farm != null) _testOthers.Add(farm);
                 _test = Put(EntityTemplates.Buildings.get_TentHouse(), Near);
                 _testTwin = Put(EntityTemplates.Buildings.get_TentHouse(), Near); // levels with _test: two selected tents, one click
                 _testWall =Put(EntityTemplates.Buildings.get_WallStone(), Near, gameCheck: false);

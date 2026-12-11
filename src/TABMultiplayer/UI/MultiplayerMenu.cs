@@ -504,7 +504,7 @@ namespace TABMultiplayer.UI
 
         // ================= Host game =================
 
-        private static int _resourceChoice;   // index in ResourceBoost.Choices (x1 by default)
+        private static int _resourceChoice = Array.IndexOf(Settlements.ResourceBoost.Choices, 1f); // index in ResourceBoost.Choices (x1 by default)
 
         private static void CreateHostPage(DXScrollablePanel panel)
         {
@@ -903,6 +903,14 @@ namespace TABMultiplayer.UI
                     break;
                 }
                 case "veterancy": Session.SetExpertVeterancy(arg != "off"); break; // host: the lobby's veterancy choice
+                case "resources": // host: the lobby's resource multiplier, "resources 0.5"
+                {
+                    int i = Array.IndexOf(Settlements.ResourceBoost.Choices, float.Parse(arg, CultureInfo.InvariantCulture));
+                    if (i < 0) { Log.Info("UI: no resource choice " + arg); break; }
+                    _resourceChoice = i;
+                    PushGameOptions();
+                    break;
+                }
                 case "dev": // developer mode: "dev" opens the window, "dev N [arg]" sends tool N's order
                 {
                     if (string.IsNullOrEmpty(arg)) { DevMode.Show(); break; }
@@ -965,6 +973,7 @@ namespace TABMultiplayer.UI
                     : newMap ? "오른쪽 설정으로 만드는 새 무작위 맵 (테스트용)." : FixedMapGame.Describe() + ".");
             _optResources.Set(choices.Select(f => Settlements.ResourceBoost.Label(f) + (f == 1f ? " (게임 기본)" : "")).ToList(), resources, host, inLobby,
                 Session.ResourceFactor == 1f ? "수입, 저장량, 시작 자원이 게임 그대로입니다."
+                    : Session.ResourceFactor < 1f ? "자원 수입(금, 나무, 돌, 철, 석유) x" + Factor(Session.ResourceFactor) + ". 식량, 에너지, 일꾼, 저장량은 그대로입니다."
                     : "수입, 저장량, 식량, 에너지, 일꾼, 시작 자원 x" + Factor(Session.ResourceFactor) + ".");
             _optVeterancy.Set(new[] { "기본", "전문가 (5계급)" }, Session.ExpertVeterancy ? 1 : 0, host, inLobby,
                 Session.ExpertVeterancy ? "병사가 처치로 5계급까지 오릅니다. 높은 계급일수록 오르기 어렵고 보너스가 큽니다."

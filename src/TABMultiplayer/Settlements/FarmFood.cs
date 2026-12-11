@@ -44,10 +44,16 @@ namespace TABMultiplayer.Settlements
             Log.Info("FarmFood test: no cell near " + around + " takes a farm (" + ZXEntity.MessageForCannotBuildInCurrentCell + ")");
         }
 
+        /// <summary>
+        /// First of the postfixes (user 2026-12-12: "농장을 레벨업해도 어느순간 식량이 늘지 않는 버그"): BuildingLevels.SupplyPatch
+        /// scales the food by the farm's level afterwards. Run after it, this postfix overwrote the scaled food and a
+        /// farm gave the same food at every level.
+        /// </summary>
         [HarmonyPatch(typeof(SysTerrainResources), nameof(SysTerrainResources.GetResourcesAtAreaFor))]
         private static class YieldPatch
         {
             [HarmonyPostfix]
+            [HarmonyPriority(Priority.First)]
             private static void Postfix(Rectangle cellArea, ZXEntity entity, ref ZXResourcesCost __result)
             {
                 ZXEntityDefaultParams p = entity?.get_Params();

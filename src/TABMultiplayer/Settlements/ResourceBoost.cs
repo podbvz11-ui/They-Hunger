@@ -19,7 +19,11 @@ namespace TABMultiplayer.Settlements
         public static float Factor { get; private set; } = 1f;
         private static bool _boostStart, _startDone;
 
-        public static readonly float[] Choices = { 1f, 1.5f, 2f, 3f };
+        /// <summary>
+        /// Below 1 (user 2026-12-12: "방설정에서 자원 획득량을 낮추는 설정"): only the income is lowered; capacity (food, energy,
+        /// workers, storage) and the start stock stay the game's, so a harder economy does not also starve the houses.
+        /// </summary>
+        public static readonly float[] Choices = { 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1f, 1.5f, 2f, 3f };
 
         public static string Label(float f) => "x" + f.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -27,9 +31,9 @@ namespace TABMultiplayer.Settlements
         public static void Configure(float factor, bool newMap)
         {
             Factor = factor > 0 ? factor : 1f;
-            _boostStart = newMap && Factor != 1f;
+            _boostStart = newMap && Factor > 1f; // a lower factor keeps the start stock
             _startDone = false;
-            if (Factor != 1f) Log.Info("ResourceBoost: resources " + Label(Factor) + (newMap ? " (start stock too)" : ""));
+            if (Factor != 1f) Log.Info("ResourceBoost: resources " + Label(Factor) + (Factor < 1f ? " (income only)" : newMap ? " (start stock too)" : ""));
         }
 
         public static void Off() { Factor = 1f; _boostStart = false; }
@@ -105,7 +109,7 @@ namespace TABMultiplayer.Settlements
             private static void Postfix(ZXLevelState __instance, bool __runOriginal)
             {
                 // Only after the game's own count (per settlement, Economy calls it once for each; its outer call skips it).
-                if (!__runOriginal || Factor == 1f) return;
+                if (!__runOriginal || Factor <= 1f) return; // a lower factor lowers only the income
                 __instance._TotalFood = Scale(__instance._TotalFood);
                 __instance._TotalEnergy = Scale(__instance._TotalEnergy);
                 __instance._TotalWorkers = Scale(__instance._TotalWorkers);
