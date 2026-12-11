@@ -1,0 +1,101 @@
+using System;
+using System.Globalization;
+using DXVision;
+using HarmonyLib;
+using ZX;
+using ZX.Components;
+using ZX.Entities;
+using ZX.GUI;
+
+namespace TABMultiplayer.Settlements
+{
+    /// <summary>
+    /// The selection panel shows what the upgrades give (user 2026-12-11 evening: "모든 업그레이드가 건물이나 유닛 정보에도
+    /// 적용되게"). The game reads most of its numbers from the shared parameters, which the levels leave alone:
+    ///  - the name says the level: "(레벨 3)" on a building of a levelled kind, "(강화 2단계)" on a soldier, "(벽 2단계)" on
+    ///    the Command Center;
+    ///  - storage: the level's storage (BuildingLevels.StoragePatch adds it to the settlement's);
+    ///  - attack damage: the soldier's strengthened damage (UnitLevels.AttackPatch);
+    ///  - life: WallLevels.LifeDisplayPatch (zombie toughness, walls, soldiers).
+    /// Workers, gold, food, energy, wood, stone, iron and oil come from the building's own totals, which have the level
+    /// already. UI only: nothing of the simulation changes.
+    /// </summary>
+    internal static class LevelInfo
+    {
+        /// <summary>The level text after the name, or null (level 1, or nothing that levels).</summary>
+        private static string Suffix(ZXEntity e)
+        {
+            if (e == null || e.Team != ZXTeamType.Player) return null;
+            if (e is CommandCenter)
+            {
+                int w = WallLevels.LevelOf(BuildingLevels.OwnerOf(e));
+                return w > 1 ? " (벽 " + w + "단계)" : null;
+            }
+            if (e is HumanArmyUnit)
+            {
+                int u = UnitLevels.LevelOf(BuildingLevels.OwnerOf(e), UnitLevels.KindOf(e));
+                return u > 1 ? " (강화 " + u + "단계)" : null;
+            }
+            if (!BuildingLevels.IsLevelable(e)) return null;
+            int l = BuildingLevels.LevelOf(e);
+            return l > 1 ? " (레벨 " + l + ")" : null;
+        }
+
+        /// <summary>
+        /// After the game has filled the panel (every frame): the name, then the feature slots. Not a patch on
+        /// ZXFeaturesManager: patching it ran its static constructor at the mod's load, before the game's texts, and the
+        /// whole panel failed from then on (2026-12-11).
+        /// </summary>
+        [HarmonyPatch(typeof(ZXSystem_GameLevel), nameof(ZXSystem_GameLevel.UpdateEntityInfo))]
+        private static class InfoPatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix(ZXSystem_GameLevel __instance)
+            {
+                if (!Founding.Enabled || __instance._OEntityInfo == null || !__instance._OEntityInfo.Visible) return;
+                ZXEntity e = CSelectable.get_CurrentEntitySelected();
+                if (e == null || e.Team != ZXTeamType.Player) return;
+                try
+                {
+                    string suffix = Suffix(e);
+                    if (suffix != null && __instance._OEntityInfo["@Name"] is DXTextObject name && !string.IsNullOrEmpty(name.Text)
+                        && !name.Text.EndsWith(suffix, StringComparison.Ordinal))
+                        name.Text += suffix;
+                }
+                catch (Exception ex) { LogOnce("name", ex); }
+                try { Features(__instance._Features, e); }
+                catch (Exception ex) { LogOnce("features", ex); }
+            }
+        }
+
+        private static int _errors;
+
+        private static void LogOnce(string what, Exception ex)
+        {
+            if (_errors++ < 3) Log.Error("LevelInfo: " + what + " failed", ex);
+        }
+
+        private static void Features(ZXFeaturesManager features, ZXEntity e)
+        {
+            if (features?._Features == null || features.ScnObject == null || !features.ScnObject.Visible) return;
+            foreach (ZXFeatureControl f in features._Features)
+            {
+                if (f?.ScnObject == null || !f.ScnObject.Visible) continue;
+                string text = null;
+                if (ReferenceEquals(f.Help, ZXFeaturesManager._HelpResourcesStorage) && BuildingLevels.IsLevelable(e))
+                {
+                    int level = BuildingLevels.LevelOf(e), storage = e.get_Params()?.ResourcesStorage ?? 0;
+                    if (level > 1 && storage > 0) text = "+" + BuildingLevels.Scale(storage, level).ToString(CultureInfo.InvariantCulture);
+                }
+                else if (ReferenceEquals(f.Help, ZXFeaturesManager._HelpAttackDamage) && e is HumanArmyUnit u)
+                {
+                    int pct = UnitLevels.AttackPercentOf(u), damage = u.DefaultAttackCommand?.get_Params()?.Damage ?? 0;
+                    if (pct > 100 && damage > 0) text = (((long)damage * pct + 50) / 100).ToString(CultureInfo.InvariantCulture);
+                }
+                if (text == null || f.Text == text) continue;
+                f.Text = text;
+                f.Update();
+            }
+        }
+    }
+}

@@ -247,24 +247,35 @@ namespace TABMultiplayer.Net
         }
 
         /// <summary>
-        /// One oil source (2 x 2, for an oil platform) in every stronghold (user, 2026-12-10), never near an entrance: where
-        /// it fits with a free ring of one cell (grass, no tree, ore or rock) at about 60% of the stronghold's longest walk
-        /// from its entrances, at least half of it. That keeps the farthest corner free for the Command Center
-        /// (Founding.Spot). Strongholds that already have an oil source keep theirs. Level-load scope, fixed order.
+        /// <see cref="OilPerStronghold"/> oil sources (2 x 2, each for an oil platform) in every stronghold (user, 2026-12-10:
+        /// one; 2026-12-11 evening: one more), never near an entrance: where one fits with a free ring of one cell (grass, no
+        /// tree, ore or rock) at about 60% of the stronghold's longest walk from its entrances, at least half of it, and a
+        /// few cells from the stronghold's other oil. That keeps the farthest corner free for the Command Center
+        /// (Founding.Spot). A stronghold's oil sources of the map count. Level-load scope, fixed order.
         /// </summary>
+        public const int OilPerStronghold = 2;
+        /// <summary>Free cells between two oil sources of a stronghold (each platform has room around it).</summary>
+        private const int OilGap = 3;
+
+        /// <summary>Free cells between two areas (Chebyshev; 0 when they touch or overlap).</summary>
+        private static int Gap(Rectangle a, Rectangle b) =>
+            Math.Max(0, Math.Max(Math.Max(a.Left - b.Right, b.Left - a.Right), Math.Max(a.Top - b.Bottom, b.Top - a.Bottom)));
+
         private static void PlaceOil(DXLevel level, ZXMapDrawer drawer)
         {
             List<List<Point>> rooms = Strongholds(level, drawer);
             bool[,] corridors = Corridors(level, drawer);
             var taken = level.Entities.Where(e => e.CellArea.Width > 0 && e.CellArea.Height > 0).Select(e => e.CellArea).ToList();
-            var oil = level.Entities.OfType<OilSource>().Select(e => e.Cell).ToList();
+            var oil = level.Entities.OfType<OilSource>().Select(e => e.CellArea).ToList();
             int placed = 0, kept = 0, none = 0;
             var log = new List<string>();
             foreach (List<Point> cells in rooms)
             {
                 if (cells.Count < Settlements.Founding.MinStrongholdCells) continue;
                 var inRoom = new HashSet<Point>(cells);
-                if (oil.Any(inRoom.Contains)) { kept++; continue; }
+                int have = oil.Count(o => inRoom.Contains(o.Location));
+                kept += have;
+                if (have >= OilPerStronghold) continue;
                 var steps = new Dictionary<Point, int>();
                 var queue = new Queue<Point>();
                 foreach (Point e in EntranceCells(drawer, corridors, cells)) { steps[e] = 0; queue.Enqueue(e); }
@@ -277,38 +288,43 @@ namespace TABMultiplayer.Net
                 }
                 int longest = steps.Count == 0 ? 0 : steps.Values.Max();
                 int target = longest * 6 / 10, least = longest / 2;
-                Rectangle? best = null;
-                int bestScore = -1, bestOff = int.MaxValue;
-                foreach (Point p in cells)
+                for (; have < OilPerStronghold; have++)
                 {
-                    var area = new Rectangle(p.X, p.Y, 2, 2);
-                    Rectangle ring = area;
-                    ring.Inflate(1, 1);
-                    bool fits = true;
-                    for (int x = ring.Left; x < ring.Right && fits; x++)
-                        for (int y = ring.Top; y < ring.Bottom && fits; y++)
-                            fits = inRoom.Contains(new Point(x, y)) && drawer.LayerObjects[x, y] == ZXMapLayerObjectType.None;
-                    if (!fits || taken.Any(t => t.IntersectsWith(ring))) continue;
-                    int score = int.MaxValue;
-                    for (int x = area.Left; x < area.Right; x++)
-                        for (int y = area.Top; y < area.Bottom; y++)
-                            score = Math.Min(score, steps.TryGetValue(new Point(x, y), out int s) ? s : 0);
-                    if (score < least) continue;
-                    int off = Math.Abs(score - target);
-                    if (off < bestOff) { best = area; bestOff = off; bestScore = score; }
+                    Rectangle? best = null;
+                    int bestScore = -1, bestOff = int.MaxValue;
+                    foreach (Point p in cells)
+                    {
+                        var area = new Rectangle(p.X, p.Y, 2, 2);
+                        Rectangle ring = area;
+                        ring.Inflate(1, 1);
+                        bool fits = true;
+                        for (int x = ring.Left; x < ring.Right && fits; x++)
+                            for (int y = ring.Top; y < ring.Bottom && fits; y++)
+                                fits = inRoom.Contains(new Point(x, y)) && drawer.LayerObjects[x, y] == ZXMapLayerObjectType.None;
+                        if (!fits || taken.Any(t => t.IntersectsWith(ring))) continue;
+                        if (oil.Any(o => inRoom.Contains(o.Location) && Gap(o, area) < OilGap)) continue;
+                        int score = int.MaxValue;
+                        for (int x = area.Left; x < area.Right; x++)
+                            for (int y = area.Top; y < area.Bottom; y++)
+                                score = Math.Min(score, steps.TryGetValue(new Point(x, y), out int s) ? s : 0);
+                        if (score < least) continue;
+                        int off = Math.Abs(score - target);
+                        if (off < bestOff) { best = area; bestOff = off; bestScore = score; }
+                    }
+                    if (!best.HasValue) { none++; break; }
+                    level.CreateEntity(EntityTemplates.Geology.get_OilSource(), best.Value);
+                    taken.Add(best.Value);
+                    oil.Add(best.Value);
+                    placed++;
+                    log.Add(best.Value.Location + " " + bestScore + "/" + longest);
                 }
-                if (!best.HasValue) { none++; continue; }
-                level.CreateEntity(EntityTemplates.Geology.get_OilSource(), best.Value);
-                taken.Add(best.Value);
-                placed++;
-                log.Add(best.Value.Location + " " + bestScore + "/" + longest);
             }
             if (_picture.HasValue)
             {
                 WriteMapImage(level, drawer, _picture.Value.Key, _picture.Value.Value, level.Entities.OfType<OilSource>().Select(e => e.CellArea).ToList());
                 _picture = null;
             }
-            Log.Info("FixedMapGame: oil sources: " + placed + " placed, " + kept + " kept, " + none + " strongholds without room ("
+            Log.Info("FixedMapGame: oil sources (" + OilPerStronghold + " a stronghold): " + placed + " placed, " + kept + " kept, " + none + " without room ("
                      + string.Join(", ", log) + " steps from the entrances)");
         }
 

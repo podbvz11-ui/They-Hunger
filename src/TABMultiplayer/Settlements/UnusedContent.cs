@@ -30,13 +30,15 @@ namespace TABMultiplayer.Settlements
         {
             typeof(CottageHouse), typeof(StoneHouse), typeof(BunkerHouse), typeof(FishermanCottage), typeof(TheGreatTelescope),
             typeof(MillIron), // the advanced mill: the mill levels up instead (user 2026-12-11)
+            // The advanced quarry and farm and the power plant (user 2026-12-11 evening): the quarry, farm and mill level up.
+            typeof(AdvancedQuarry), typeof(AdvancedFarm), typeof(PowerPlant),
         };
 
         /// <summary>Research that only unlocks a hidden building.</summary>
         private static readonly HashSet<Type> Research = new HashSet<Type>
         {
             typeof(TechWoodHouse), typeof(TechStoneHouse), typeof(TechBunkerHouse), typeof(TechTheGreatTelescope),
-            typeof(TechIronMill),
+            typeof(TechIronMill), typeof(TechAdvancedQuarry), typeof(TechAdvancedFarm), typeof(TechPowerPlant),
         };
 
         /// <summary>Whether They Hunger hides this command (a build, upgrade or research of something it has no use for).</summary>
@@ -79,7 +81,7 @@ namespace TABMultiplayer.Settlements
             {
                 CommandCenter cc = DXGame.Current.EntitiesOfType(typeof(CommandCenter)).OfType<CommandCenter>().Where(c => !c.Disposed).OrderBy(c => c.ID).FirstOrDefault();
                 if (cc == null) { Log.Info("UnusedContent test: no Command Center"); return; }
-                string Shown(ZXCommand c, ZXEntity on) => c == null ? "none" : c.IsVisibleFor(on) ? "shown" : "hidden";
+                string Shown(ZXCommand c, ZXEntity on) => c == null ? "none" : (c.IsVisibleFor(on) ? "shown" : "hidden") + (Hidden(c) ? " (They Hunger)" : "");
                 Log.Info("UnusedContent test at tick " + tick + ": build tent " + Shown(Build.For(typeof(TentHouse)), cc)
                          + ", build cottage " + Shown(Build.For(typeof(CottageHouse)), cc)
                          + ", build stone house " + Shown(Build.For(typeof(StoneHouse)), cc)
@@ -91,7 +93,19 @@ namespace TABMultiplayer.Settlements
                          + ", research stone house " + Shown(ZXGame.get_Current().GetCommandFromType(typeof(TechStoneHouse)), cc)
                          + ", research telescope " + Shown(ZXGame.get_Current().GetCommandFromType(typeof(TechTheGreatTelescope)), cc)
                          + ", research stone workshop " + Shown(ZXGame.get_Current().GetCommandFromType(typeof(TechStoneWorkshop)), cc)
-                         + ", research farms " + Shown(ZXGame.get_Current().GetCommandFromType(typeof(TechFarms)), cc));
+                         + ", research farms " + Shown(ZXGame.get_Current().GetCommandFromType(typeof(TechFarms)), cc)
+                         + ", research advanced mill " + Shown(ZXGame.get_Current().GetCommandFromType(typeof(TechIronMill)), cc)
+                         + ", research advanced quarry " + Shown(ZXGame.get_Current().GetCommandFromType(typeof(TechAdvancedQuarry)), cc)
+                         + ", research advanced farm " + Shown(ZXGame.get_Current().GetCommandFromType(typeof(TechAdvancedFarm)), cc)
+                         + ", research power plant " + Shown(ZXGame.get_Current().GetCommandFromType(typeof(TechPowerPlant)), cc)
+                         + ", build power plant " + Shown(Build.For(typeof(PowerPlant)), cc)
+                         + ", upgrade to advanced quarry " + Shown(Upgrade.For(typeof(AdvancedQuarry)), cc));
+                // Every building that offers research: which of it shows (the research is done there, not at the Command Center).
+                var offered = new SortedSet<string>(StringComparer.Ordinal);
+                foreach (Building b in DXGame.Current.EntitiesOfType(typeof(Building)).OfType<Building>().Where(x => !x.Disposed).OrderBy(x => x.ID))
+                    foreach (ZXCommand c in b.get_CCommandable()?.AvailableCommands?.OfType<Technology>() ?? Enumerable.Empty<Technology>())
+                        offered.Add(b.GetType().Name + ":" + c.GetType().Name + "=" + (c.IsVisibleFor(b) ? "shown" : "hidden"));
+                Log.Info("UnusedContent test: research offered by buildings: " + (offered.Count == 0 ? "none" : string.Join(", ", offered)));
                 TentHouse tent = DXGame.Current.EntitiesOfType(typeof(TentHouse)).OfType<TentHouse>().Where(t => !t.Disposed).OrderBy(t => t.ID).FirstOrDefault();
                 if (tent != null)
                 {

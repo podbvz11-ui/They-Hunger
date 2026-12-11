@@ -600,7 +600,8 @@ namespace TABMultiplayer.UI
             // columns of drop-downs, each with a line under it about the current choice. Right: map preview and chat. The
             // page scrolls when a small screen needs it.
             float rightW = w * 0.29f, optW = w - rightW - U * 10f, gap = U * 12f, colW = (optW - gap) / 2f;
-            float rowH = U * 22f, descH = U * 25f, step = rowH + descH + U * 4f, labelW = colW * 0.34f, y0 = y;
+            // descH: three lines (user 2026-12-11 evening: the expert veterancy's line was cut off at two).
+            float rowH = U * 22f, descH = U * 38f, step = rowH + descH + U * 4f, labelW = colW * 0.34f, y0 = y;
             float x1 = 0, x2 = colW + gap;
             OptionBox Option(float x, int row, string label, Action<int> pick) => new OptionBox(c, x, y0 + row * step, colW, labelW, rowH, label, pick, descH, smallLabel: true);
             _optMode = Option(x1, 0, "모드", i => { if (Session.IsHost) Session.SetGameMode((Session.GameMode)i); });
@@ -634,7 +635,7 @@ namespace TABMultiplayer.UI
             _chatField.MaxLength = 120;
             _chatField.Submitted += f => { Session.Chat(f.Value); f.SetValue(""); };
             // Bottom row: Ready/Start | Leave | Invite Steam friends | status; at the page bottom, or under the settings.
-            float bottom = Math.Max(panel.Height - U * 28f, y0 + 5 * step);
+            float bottom = Math.Max(panel.Height - U * 28f, y0 + 4 * step + U * 2f);
             _inviteButton = Button(c, 0, bottom, w * 0.25f, "스팀 친구 초대", SteamNet.Invite);
             _lobbyStatus = Label(c, w * 0.27f, bottom + U * 2f, w * 0.73f, "");
         }
@@ -881,10 +882,27 @@ namespace TABMultiplayer.UI
                     if (z == null) { Log.Info("UI: no wave zombie to select"); break; }
                     ZX.Components.CSelectable.UnSelectAll();
                     z.get_CSelectable().Selected = true;
+                    ZX.ZXSystem_GameLevel.get_Current()?.OnSelectionChanged();
                     ZX.ZXSystem_GameLevel.get_Current()?.CenterCameraAtCell(z.Cell, 30);
                     Log.Info("UI: selected " + z.Template?.Name + " #" + z.ID + ", life " + z.get_CLife()?.Life + ", toughness " + Settlements.WallLevels.ZombiePercent() + "%");
                     break;
                 }
+                case "select": // the player's first entity of a template ("select WareHouse"), selected and in view (the selection panel)
+                {
+                    int own = Settlements.Founding.SettlementOf(Net.Lockstep.LocalPlayer);
+                    var e = DXGame.Current.EntitiesOfType(typeof(ZX.Entities.ZXEntity)).OfType<ZX.Entities.ZXEntity>()
+                        .Where(x => !x.Disposed && x.Team == ZXTeamType.Player && x.Template?.Name == arg && x.get_CSelectable() != null
+                                    && (!Settlements.Settlements.Active || Settlements.Settlements.OwnerOf(x) == own))
+                        .OrderBy(x => x.ID).FirstOrDefault();
+                    if (e == null) { Log.Info("UI: nothing named " + arg + " to select"); break; }
+                    ZX.Components.CSelectable.UnSelectAll();
+                    e.get_CSelectable().Selected = true;
+                    ZX.ZXSystem_GameLevel.get_Current()?.OnSelectionChanged(); // what a click does: the panel shows the entity
+                    ZX.ZXSystem_GameLevel.get_Current()?.CenterCameraAtCell(e.Cell, 30);
+                    Log.Info("UI: selected " + arg + " #" + e.ID);
+                    break;
+                }
+                case "veterancy": Session.SetExpertVeterancy(arg != "off"); break; // host: the lobby's veterancy choice
                 case "dev": // developer mode: "dev" opens the window, "dev N [arg]" sends tool N's order
                 {
                     if (string.IsNullOrEmpty(arg)) { DevMode.Show(); break; }
@@ -949,7 +967,7 @@ namespace TABMultiplayer.UI
                 Session.ResourceFactor == 1f ? "수입, 저장량, 시작 자원이 게임 그대로입니다."
                     : "수입, 저장량, 식량, 에너지, 일꾼, 시작 자원 x" + Factor(Session.ResourceFactor) + ".");
             _optVeterancy.Set(new[] { "기본", "전문가 (5계급)" }, Session.ExpertVeterancy ? 1 : 0, host, inLobby,
-                Session.ExpertVeterancy ? "군대 유닛이 처치로 5계급까지 오릅니다. 계급이 오를수록 훨씬 어렵고 보너스가 큽니다. 계급장으로 표시됩니다."
+                Session.ExpertVeterancy ? "병사가 처치로 5계급까지 오릅니다. 높은 계급일수록 오르기 어렵고 보너스가 큽니다."
                     : "베테랑은 게임 그대로: 한 계급.");
             bool mapRows = inLobby && newMap;
             _optMap.Set(themes.Select(NewMapGame.ThemeName).ToList(), Math.Max(0, themes.IndexOf(m.Theme)), host, mapRows, NewMapGame.ThemeDescription(m.Theme));
@@ -967,7 +985,8 @@ namespace TABMultiplayer.UI
                 Session.FinalDay + "일에 최종 웨이브. 웨이브 일정도 이 날에 맞춥니다.");
             _optTough.Set(tough.Select(Settlements.HungerRules.ToughLabel).ToList(), Math.Max(0, Array.IndexOf(tough, Session.ToughPerDay)), host, rules,
                 Session.ToughPerDay == 0 ? "좀비 체력이 게임 그대로입니다."
-                    : "5일부터 하루 +" + Session.ToughPerDay + "%, 최종일 " + Settlements.HungerRules.ToughAt(Session.FinalDay, Session.ToughPerDay) + "%.");
+                    : Settlements.WallLevels.ToughEveryDays + "일마다 오르고 오름폭도 커집니다: 30일 " + Settlements.HungerRules.ToughAt(30, Session.ToughPerDay, Session.FinalDay)
+                      + "%, 최종일 " + Settlements.HungerRules.ToughAt(Session.FinalDay, Session.ToughPerDay, Session.FinalDay) + "%.");
             _optWaves.Set(waves.Select(Settlements.HungerRules.WaveLabel).ToList(), Math.Max(0, Array.IndexOf(waves, Session.WavePercent)), host, rules,
                 "모든 웨이브의 좀비 수 x" + (Session.WavePercent / 100f).ToString("0.##", CultureInfo.InvariantCulture) + ".");
         }

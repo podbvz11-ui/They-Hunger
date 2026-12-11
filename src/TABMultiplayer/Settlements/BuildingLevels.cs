@@ -43,7 +43,7 @@ namespace TABMultiplayer.Settlements
         /// <summary>Economy A: one resource cell = this many of the game's.</summary>
         public const int ResourceCellFactor = 4;
         /// <summary>Economy B: each level adds this much of the level-1 yield.</summary>
-        public const double LevelStep = 0.5;
+        public const double LevelStep = 0.4; // 0.5 before 2026-12-11 evening (user: "모든 업그레이드의 배율을 조금 낮춰도")
         /// <summary>The test levels its buildings up to this (there is no limit in the game).</summary>
         private const int TestLevel = 7;
 
@@ -149,7 +149,7 @@ namespace TABMultiplayer.Settlements
                    || p.WoodGen > 0 || p.StoneGen > 0 || p.IronGen > 0 || p.OilGen > 0 || p.GoldGen > 0 || p.FoodSupply > 0 || p.WorkersSupply > 0;
         }
 
-        /// <summary>The price of level <paramref name="level"/> → level + 1: the building's cost × level.</summary>
+        /// <summary>The price of level <paramref name="level"/> → level + 1: the building's cost × level (oil: <see cref="OilShare"/>).</summary>
         public static ZXResourcesCost Cost(ZXEntity building, int level)
         {
             ZXEntityDefaultParams p = building.get_Params();
@@ -159,9 +159,15 @@ namespace TABMultiplayer.Settlements
                 Wood = Times(p.WoodCost, level),
                 Stone = Times(p.StoneCost, level),
                 Iron = Times(p.IronCost, level),
-                Oil = Times(p.OilCost, level),
+                Oil = OilShare(Times(p.OilCost, level)),
             };
         }
+
+        /// <summary>
+        /// Level-ups and strengthening ask a fifth of the oil (user 2026-12-11 evening: "석유 필요량을 80프로 낮춰줘"),
+        /// rounded up: whatever needs oil still needs some.
+        /// </summary>
+        public static int OilShare(int oil) => oil <= 0 ? 0 : (int)Math.Min(int.MaxValue, ((long)oil + 4) / 5);
 
         internal static string CostText(ZXResourcesCost c)
         {
@@ -195,7 +201,7 @@ namespace TABMultiplayer.Settlements
         /// <summary>v × level, held at int.MaxValue (no level limit: a very high level must not wrap round to a low price).</summary>
         private static int Times(int v, int level) => (int)Math.Min(int.MaxValue, (long)v * Math.Max(1, level));
 
-        private static int Scale(int v, int level) => level <= 1 || v <= 0 ? v : (int)Math.Min(int.MaxValue, Math.Round(v * Factor(level)));
+        internal static int Scale(int v, int level) => level <= 1 || v <= 0 ? v : (int)Math.Min(int.MaxValue, Math.Round(v * Factor(level)));
 
         // ---------------- the order ----------------
 

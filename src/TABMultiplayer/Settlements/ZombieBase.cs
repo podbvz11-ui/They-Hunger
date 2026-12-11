@@ -76,7 +76,7 @@ namespace TABMultiplayer.Settlements
         /// <summary>The days the stronger kinds and the bosses come in a game of final day F (Waves; the rules window).</summary>
         public struct Schedule
         {
-            public int Soldiers, Strong, Venom, Giant, BossEvery, FirstBoss, BossGiant, Mutant, LateMutant;
+            public int Soldiers, Strong, Venom, Horde, Elite, BossEvery, FirstBoss, BossGiant, Mutant, RegularMutant, RegularGiant;
 
             /// <summary>The first boss day on or after <paramref name="day"/>.</summary>
             private int BossDay(int day) => day <= FirstBoss ? FirstBoss : FirstBoss + (day - FirstBoss + BossEvery - 1) / BossEvery * BossEvery;
@@ -87,17 +87,22 @@ namespace TABMultiplayer.Settlements
                 {
                     BossEvery = Math.Max(5, f / 10),
                     FirstBoss = Math.Max(10, Math.Max(5, f / 10)), // never with the first waves
-                    Soldiers = HungerRules.DayAt(f, 0.10f, FirstWaveDay + 1),
-                    Strong = HungerRules.DayAt(f, 0.15f, FirstWaveDay + 3),
-                    Venom = HungerRules.DayAt(f, 0.20f, FirstWaveDay + 5),
-                    Giant = HungerRules.DayAt(f, 0.35f, FirstWaveDay + 10),
+                    // Earlier than before 2026-12-11 evening (10, 15, 20 % of F), and two more hordes in the middle of the
+                    // game (user: days 10 to 30 were easier than the start).
+                    Soldiers = HungerRules.DayAt(f, 0.08f, FirstWaveDay + 1),
+                    Strong = HungerRules.DayAt(f, 0.12f, FirstWaveDay + 3),
+                    Venom = HungerRules.DayAt(f, 0.18f, FirstWaveDay + 5),
+                    Horde = HungerRules.DayAt(f, 0.10f, FirstWaveDay + 2),
+                    Elite = HungerRules.DayAt(f, 0.20f, FirstWaveDay + 6),
+                    // Special zombies in the regular waves (user 2026-12-11 evening: from day 30, the mutant first, then the giant).
+                    RegularMutant = HungerRules.DayAt(f, 0.30f, FirstWaveDay + 10),
+                    RegularGiant = HungerRules.DayAt(f, 0.40f, FirstWaveDay + 12),
                 };
                 // The first boss waves come without a giant (user 2026-12-11: it broke the gates too easily), at least the
                 // first two; the mutant after the giant.
                 s.BossGiant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.30f, s.FirstBoss), s.FirstBoss + 2 * s.BossEvery));
                 s.Mutant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.45f, s.FirstBoss), s.BossGiant + s.BossEvery));
-                s.Giant = Math.Max(s.Giant, s.BossGiant); // the regular waves' giant not before the boss's
-                s.LateMutant = Math.Max(HungerRules.DayAt(f, 0.60f, s.Mutant), s.Mutant); // and their mutant after it
+                s.RegularGiant = Math.Max(s.RegularGiant, s.RegularMutant + 1);
                 return s;
             }
         }
@@ -108,10 +113,10 @@ namespace TABMultiplayer.Settlements
         /// choice). The schedule follows F (Claude 2026-12-11, first values, balance comes with play tests), so a shorter
         /// game reaches the same climax sooner:
         ///  - the wave: every 3 hours from day 5 (12 before 2026-12-11 evening), announced (message and minimap skull an hour
-        ///    ahead, no music: WaveMusic). Stronger kinds join
-        ///    it as silent parts at the same hours: soldiers and runners from 10 % of F, fat ones and harpies from 15 %,
-        ///    venom from 20 %, a giant every 12 hours from 35 %, a mutant once a day from 60 % (at F = 100: days 10, 15, 20,
-        ///    35, 60);
+        ///    ahead, no music: GameMusic). Stronger kinds join it as silent parts at the same hours: soldiers and runners
+        ///    from 8 % of F, a horde of colonists from 10 %, fat ones and harpies from 12 %, venom from 18 %, elite zombies
+        ///    from 20 %, a mutant once a day from 30 %, a giant once a day from 40 % (at F = 100: days 8, 10, 12, 18, 20, 30,
+        ///    40; user 2026-12-11 evening: the middle of the game was too easy, the specials from day 30, mutant first);
         ///  - the boss wave: every F / 10 days (at least 5, the first never before day 10) with the countdown: a horde of
         ///    elite and colonist zombies; a giant joins it from 30 % of F but never in the first two (user 2026-12-11: early
         ///    giants broke the gates too easily), two giants and more each time, mutants from 45 % (at F = 100: bosses from
@@ -126,10 +131,12 @@ namespace TABMultiplayer.Settlements
         {
             int f = HungerRules.FinalDay;
             Schedule d = Schedule.For(f);
-            int bossEvery = d.BossEvery, firstBoss = d.FirstBoss, soldiers = d.Soldiers, strong = d.Strong, venom = d.Venom, giant = d.Giant, bossGiant = d.BossGiant, mutant = d.Mutant, lateMutant = d.LateMutant;
+            int bossEvery = d.BossEvery, firstBoss = d.FirstBoss, soldiers = d.Soldiers, strong = d.Strong, venom = d.Venom, bossGiant = d.BossGiant, mutant = d.Mutant;
             const int every = WaveEveryH;
             // Growth per repetition: MaxGrowth more by the final day.
-            float Grow(float max, int fromDay, int everyH) => max / Math.Max(1, (f - fromDay) * Day / everyH);
+            float Grow(float max, int fromDay, int everyH) => GrowUntil(max, fromDay, f, everyH);
+            // ... or by an earlier day, and from then on the same (the middle of the game's hordes).
+            float GrowUntil(float max, int fromDay, int toDay, int everyH) => max / Math.Max(1, (toDay - fromDay) * Day / everyH);
             // The boss parts end before the final day: an event without an end counts as finished once it has come
             // (ZXLevelEvent.Finished), and the minimap's next-swarm day then showed the final day (user 2026-12-11).
             int BossTimes(int fromDay) => BossRepetitions(fromDay * Day, bossEvery * Day, f);
@@ -141,10 +148,16 @@ namespace TABMultiplayer.Settlements
                          "ZombieMediumA( 2 )", "ZombieMediumB( 2 )", "ZombieDressedA( 2 )"),
                 new Wave("Zombie wave: strong", strong * Day, every, Grow(3f, strong, every), 3f, Notice.Silent, "ZombieStrongA( 1-2 )", "ZombieHarpy( 1-2 )"),
                 new Wave("Zombie wave: venom", venom * Day, every, Grow(3f, venom, every), 3f, Notice.Silent, "ZombieVenom( 1-2 )", "ZombieHarpy( 1 )"),
-                // Special zombies in the regular waves from the middle of the game on (user 2026-12-11): a giant every
-                // 12 hours, a mutant once a day.
-                new Wave("Zombie wave: giant", giant * Day, 12, Grow(2f, giant, 12), 2f, Notice.Silent, "ZombieGiant( 1 )"),
-                new Wave("Zombie wave: mutant", lateMutant * Day, Day, Grow(2f, lateMutant, Day), 2f, Notice.Silent, "ZombieMutant( 1 )"),
+                // The middle of the game (user 2026-12-11 evening: days 10 to 30 were easier than the start and the end):
+                // a horde of colonists from 10 % of F, 2.5 times as many by 30 %; elite zombies from 20 %, twice as many by 40 %.
+                new Wave("Zombie wave: horde", d.Horde * Day, every, GrowUntil(1.5f, d.Horde, HungerRules.DayAt(f, 0.30f, d.Horde + 1), every), 1.5f, Notice.Silent,
+                         "ZombieWeakA( 2 )", "ZombieWorkerA( 2 )", "ZombieWorkerB( 2 )"),
+                new Wave("Zombie wave: elite", d.Elite * Day, every, GrowUntil(1f, d.Elite, HungerRules.DayAt(f, 0.40f, d.Elite + 1), every), 1f, Notice.Silent,
+                         "ZombieMediumA( 1 )", "ZombieDressedA( 1 )", "ZombieStrongA( 1 )"),
+                // Special zombies in the regular waves (user 2026-12-11 evening: from day 30, a few, the mutant first and
+                // then the giant): one a day each, three a day by the final day.
+                new Wave("Zombie wave: mutant", d.RegularMutant * Day, Day, Grow(2f, d.RegularMutant, Day), 2f, Notice.Silent, "ZombieMutant( 1 )"),
+                new Wave("Zombie wave: giant", d.RegularGiant * Day, Day, Grow(2f, d.RegularGiant, Day), 2f, Notice.Silent, "ZombieGiant( 1 )"),
                 // The boss wave: a horde of about 65 (user 2026-12-11: more than the first 40; no giant in the first ones) and, from bossGiant on, giants, from mutant on mutants.
                 new Wave(BossWave, firstBoss * Day, bossEvery * Day, 0.5f, 10f, Notice.Boss,
                          "ZombieDressedA( 12 )", "ZombieMediumB( 12 )", "ZombieWorkerA( 15 )", "ZombieWorkerB( 15 )", "ZombieStrongA( 5 )", "ZombieHarpy( 5 )", "ZombieVenom( 1-3 )")

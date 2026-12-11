@@ -21,8 +21,9 @@ namespace TABMultiplayer.Settlements
     ///    ("벽 강화"). Level L makes its walls and gates (wooden and stone) take damage / (1 + <see cref="WallStep"/> × (L − 1)),
     ///    the same as that much more life without touching the shared parameter objects (a save keeps nothing extra
     ///    but the level), and repairs them that much faster. L → L + 1 costs <see cref="WallCost"/> × L.
-    ///  - Zombie toughness: from day <see cref="ToughFromDay"/> every zombie takes damage / (1 + <see cref="ToughPerDay"/>
-    ///    % × days since): zombies get both more (the waves' growth) and harder (this) with the days.
+    ///  - Zombie toughness: every <see cref="ToughEveryDays"/> days every zombie gets a step harder (damage divided by
+    ///    HungerRules.ToughAt, the steps growing towards the final day): zombies get both more (the waves' growth) and
+    ///    harder (this) with the days.
     ///  - Repairs with zombies near: the game refuses to start a repair with enemies within 4 cells
     ///    (Structure.HasNearEnemies), so a wall under steady attack can never be mended and falls at last.
     ///
@@ -32,12 +33,12 @@ namespace TABMultiplayer.Settlements
     internal static class WallLevels
     {
         /// <summary>Each wall level adds this much of the level-1 strength (and repair speed).</summary>
-        public const double WallStep = 0.5;
+        public const double WallStep = 0.4; // 0.5 before 2026-12-11 evening (user: "모든 업그레이드의 배율을 조금 낮춰도")
         /// <summary>The price of level L → L + 1 is this × L.</summary>
         public static readonly ZXResourcesCost WallCost = new ZXResourcesCost { Gold = 200, Wood = 40, Stone = 40 };
-        /// <summary>Zombies get harder from this day on ...</summary>
-        public const int ToughFromDay = 5;
-        /// <summary>... by this many percent of their life a day (a lobby choice, HungerRules; 3 by default).</summary>
+        /// <summary>Zombies get a step harder every this many days (user 2026-12-11 evening: 2, before a little a day from day 5) ...</summary>
+        public const int ToughEveryDays = 2;
+        /// <summary>... by about this many percent a day at first (a lobby choice, HungerRules; 3 by default).</summary>
         public static int ToughPerDay => HungerRules.ToughPerDay;
 
         private static readonly Dictionary<int, int> Levels = new Dictionary<int, int>();
@@ -79,11 +80,11 @@ namespace TABMultiplayer.Settlements
             return s > 0 && s < p.Length ? p[s] : 100;
         }
 
-        /// <summary>Every zombie's toughness in percent (100 before day <see cref="ToughFromDay"/>).</summary>
+        /// <summary>Every zombie's toughness in percent (100 before day <see cref="ToughEveryDays"/>).</summary>
         public static int ZombiePercent()
         {
             int day = ZXLevelState.get_Current()?.ColonyDays ?? 0;
-            return HungerRules.ToughAt(day, ToughPerDay);
+            return HungerRules.ToughAt(day, ToughPerDay, HungerRules.FinalDay);
         }
 
         public static ZXResourcesCost Cost(int level) => new ZXResourcesCost

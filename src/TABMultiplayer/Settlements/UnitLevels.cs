@@ -25,7 +25,7 @@ namespace TABMultiplayer.Settlements
     /// </summary>
     internal static class UnitLevels
     {
-        public const double UnitStep = 0.20;
+        public const double UnitStep = 0.16; // the steps 4/5 of 2026-12-11 morning's (user, evening: "배율을 조금 낮춰도")
         public const int CostFactor = 10;
 
         private static readonly object Gate = new object();
@@ -55,13 +55,13 @@ namespace TABMultiplayer.Settlements
         /// </summary>
         private static readonly Dictionary<string, (int Attack, int Life)> Steps = new Dictionary<string, (int, int)>(StringComparer.Ordinal)
         {
-            ["Ranger"] = (15, 15),
-            ["SoldierRegular"] = (20, 20),
-            ["Sniper"] = (30, 10),
-            ["Lucifer"] = (20, 30),
-            ["Thanatos"] = (30, 15),
-            ["Titan"] = (25, 25),
-            ["Mutant"] = (15, 35),
+            ["Ranger"] = (12, 12),
+            ["SoldierRegular"] = (16, 16),
+            ["Sniper"] = (24, 8),
+            ["Lucifer"] = (16, 24),
+            ["Thanatos"] = (24, 12),
+            ["Titan"] = (20, 20),
+            ["Mutant"] = (12, 28),
         };
 
         public static (int Attack, int Life) StepOf(string kind) =>
@@ -100,7 +100,7 @@ namespace TABMultiplayer.Settlements
             ZXEntityDefaultParams p = unit.get_Params();
             long f = (long)CostFactor * Math.Max(1, level);
             int T(int v) => (int)Math.Min(int.MaxValue, Math.Max(0, v) * f);
-            return new ZXResourcesCost { Gold = T(p.GoldCost), Wood = T(p.WoodCost), Stone = T(p.StoneCost), Iron = T(p.IronCost), Oil = T(p.OilCost) };
+            return new ZXResourcesCost { Gold = T(p.GoldCost), Wood = T(p.WoodCost), Stone = T(p.StoneCost), Iron = T(p.IronCost), Oil = BuildingLevels.OilShare(T(p.OilCost)) };
         }
 
         /// <summary>The building level order on an own soldier (every PC, frame start).</summary>

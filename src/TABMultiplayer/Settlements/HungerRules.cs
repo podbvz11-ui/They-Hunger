@@ -23,7 +23,7 @@ namespace TABMultiplayer.Settlements
         /// <summary>Day of the final wave.</summary>
         public static int FinalDay { get; private set; } = DefaultFinalDay;
 
-        /// <summary>From day WallLevels.ToughFromDay every zombie takes this many percent less damage per day.</summary>
+        /// <summary>Zombie toughness per day on average at the start (ToughAt: a step every WallLevels.ToughEveryDays days, the steps growing).</summary>
         public static int ToughPerDay { get; private set; } = DefaultTough;
 
         /// <summary>Every wave's zombies, in percent (SwarmTargets.WaveScalePatch).</summary>
@@ -35,7 +35,8 @@ namespace TABMultiplayer.Settlements
             FinalDay = Clean(finalDay, FinalDays, DefaultFinalDay);
             ToughPerDay = Clean(tough, ToughChoices, DefaultTough);
             WavePercent = Clean(waves, WaveChoices, DefaultWaves);
-            Log.Info("HungerRules: " + Text(FinalDay, ToughPerDay, WavePercent));
+            Log.Info("HungerRules: " + Text(FinalDay, ToughPerDay, WavePercent) + "; toughness day 10 " + ToughAt(10, ToughPerDay, FinalDay) + "%, day 30 "
+                     + ToughAt(30, ToughPerDay, FinalDay) + "%, day 50 " + ToughAt(50, ToughPerDay, FinalDay) + "%, final day " + ToughAt(FinalDay, ToughPerDay, FinalDay) + "%");
         }
 
         public static void FromSession() => Configure(Net.Session.FinalDay, Net.Session.ToughPerDay, Net.Session.WavePercent);
@@ -53,17 +54,29 @@ namespace TABMultiplayer.Settlements
 
         public static string FinalDayLabel(int day) => day + "일" + (day == DefaultFinalDay ? " (기본)" : "");
 
-        public static string ToughLabel(int pct) => pct == 0 ? "없음" : "하루 +" + pct + "%" + (pct == DefaultTough ? " (기본)" : "");
+        public static string ToughLabel(int pct) => pct == 0 ? "없음" : "+" + pct * WallLevels.ToughEveryDays + "%/" + WallLevels.ToughEveryDays + "일" + (pct == DefaultTough ? " (기본)" : "");
 
         public static string WaveLabel(int pct) => "x" + (pct / 100f).ToString("0.##", CultureInfo.InvariantCulture) + (pct == DefaultWaves ? " (기본)" : "");
 
         /// <summary>One line for the lobby and the rules window.</summary>
         public static string Summary(int finalDay, int tough, int waves) =>
-            "최종 웨이브 " + finalDay + "일, 좀비 체력 " + (tough == 0 ? "그대로" : "하루 +" + tough + "%") + ", 웨이브 규모 x"
+            "최종 웨이브 " + finalDay + "일, 좀비 체력 " + (tough == 0 ? "그대로" : WallLevels.ToughEveryDays + "일마다 +" + tough * WallLevels.ToughEveryDays + "%부터 점점 크게") + ", 웨이브 규모 x"
             + (waves / 100f).ToString("0.##", CultureInfo.InvariantCulture);
 
-        /// <summary>Zombie toughness on the final day, in percent (100 = the game's own).</summary>
-        public static int ToughAt(int day, int tough) => day <= WallLevels.ToughFromDay ? 100 : 100 + tough * (day - WallLevels.ToughFromDay);
+        /// <summary>
+        /// Zombie toughness on day <paramref name="day"/>, in percent (100 = the game's own). User 2026-12-11 evening: a step
+        /// every 2 days (before: a little every day from day 5) and the steps grow: step i adds tough × (2 + 4 (i − 1) / F) %,
+        /// so the first is 2 days' worth and the one at the final day F twice that. At +3 and F = 100: day 10 131 %, day
+        /// 30 203 %, day 50 286 %, day 100 547 % (before 115, 175, 235, 385). Integer arithmetic: the same on every PC.
+        /// </summary>
+        public static int ToughAt(int day, int tough, int finalDay)
+        {
+            if (tough <= 0 || day < WallLevels.ToughEveryDays) return 100;
+            long n = day / WallLevels.ToughEveryDays, f = Math.Max(1, finalDay), e = WallLevels.ToughEveryDays;
+            // sum over i = 1..n of e + 2e (i - 1) / f  =  e n + e n (n - 1) / f
+            long sum100 = e * n * f + e * n * (n - 1); // × f
+            return (int)Math.Min(int.MaxValue, 100 + (tough * sum100 + f / 2) / f);
+        }
 
         /// <summary>A day at a share of the game: never before the first waves' day.</summary>
         public static int DayAt(int finalDay, float share, int minDay) => Math.Max(minDay, (int)Math.Round(finalDay * share, MidpointRounding.AwayFromZero));
