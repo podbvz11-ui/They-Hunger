@@ -39,9 +39,9 @@ namespace TABMultiplayer.Settlements
             Log.Info("HungerRules: " + Text(FinalDay, ToughPerDay, WavePercent) + "; toughness day 10 " + ToughAt(10, ToughPerDay, FinalDay) + "%, day 30 "
                      + ToughAt(30, ToughPerDay, FinalDay) + "%, day 50 " + ToughAt(50, ToughPerDay, FinalDay) + "%, final day " + ToughAt(FinalDay, ToughPerDay, FinalDay) + "%");
             int full = FullDay(FinalDay);
-            Log.Info("HungerRules: calm until day " + CalmDays + ", hard part in by day " + full + ": waves "
-                     + string.Join(", ", new[] { 0, CalmDays, CalmDays + 4, full - 1, full }.Select(d => "day " + d + " " + WaveAt(d, WavePercent, FinalDay) + "%"))
-                     + "; toughness " + string.Join(", ", new[] { 10, CalmDays, CalmDays + 2, CalmDays + 10, full - 1, full }.Select(d => "day " + d + " " + ToughNow(d, ToughPerDay, FinalDay) + "% (full " + ToughAt(d, ToughPerDay, FinalDay) + "%)"))
+            Log.Info("HungerRules: growth from day " + GrowthFromDay + ", specials from day " + SpecialsFromDay + ", hard part in by day " + full + ": waves "
+                     + string.Join(", ", new[] { 0, GrowthFromDay, GrowthFromDay + 4, full - 1, full }.Select(d => "day " + d + " " + WaveAt(d, WavePercent, FinalDay) + "%"))
+                     + "; toughness " + string.Join(", ", new[] { 10, GrowthFromDay, GrowthFromDay + 2, GrowthFromDay + 10, full - 1, full }.Select(d => "day " + d + " " + ToughNow(d, ToughPerDay, FinalDay) + "% (full " + ToughAt(d, ToughPerDay, FinalDay) + "%)"))
                      + "; walls start at level " + WallStartLevel(WavePercent));
         }
 
@@ -73,32 +73,36 @@ namespace TABMultiplayer.Settlements
         /// Zombie toughness on day <paramref name="day"/>, in percent (100 = the game's own). User 2026-12-11 evening: a step
         /// every 2 days (before: a little every day from day 5) and the steps grow: step i adds tough × (2 + 4 (i − 1) / F) %,
         /// so the first is 2 days' worth and the one at the final day F twice that. On the growth day (<see cref="GrowthDay"/>:
-        /// nothing up to day 15, user 2026-12-12). At +3 and F = 100: day 15 100 %, day 30 151 %, day 50 243 %, day 100
-        /// 547 %. Integer arithmetic: the same on every PC.
+        /// nothing before the first wave on day 5). Integer arithmetic: the same on every PC.
         /// </summary>
         public static int ToughAt(int day, int tough, int finalDay) => ToughCurve(GrowthDay(day, finalDay), tough, finalDay);
 
-        // ---------------- the calm days (user 2026-12-12: "처음 15일까지는 웨이브 수와 좀비체력이 늘어나지 않게") ----------------
+        // ---------------- when growth starts ----------------
 
         /// <summary>
-        /// Until this day nothing grows, in every room: the zombies' life stays at 100 %, the regular wave at its first
-        /// size, the stronger kinds and the boss waves have not come yet (ZombieBase), the hard rooms' extra wave size is
-        /// not there yet. From this day on everything grows, and by the final day it is where it always was (user's
-        /// choice: "15일부터 성장 시작", the final day the same, no jump).
+        /// The day the zombies' life, the regular wave's size and the hard rooms' extra wave size start to grow: the first
+        /// wave's day (user 2026-12-12 evening: "5일 웨이브 시작부터 증가"; earlier that day 15, "처음 15일까지는 웨이브 수와
+        /// 좀비체력이 늘어나지 않게"). By the final day everything is where it always was, no jump.
         /// </summary>
-        public const int CalmDays = 15;
+        public const int GrowthFromDay = ZombieBase.FirstWaveDay;
 
         /// <summary>
-        /// The day of the growth curves that day <paramref name="day"/> is on: 0 up to <see cref="CalmDays"/>, then the
-        /// rest of the game pressed into what is left, so the final day is the final day (at F = 100: day 15 → 0, day 50
-        /// → 41, day 100 → 100). Integer arithmetic: the same on every PC.
+        /// The day the stronger kinds join the regular wave, at the earliest (ZombieBase; user 2026-12-12: "15일부터 등장",
+        /// kept when growth went back to day 5).
+        /// </summary>
+        public const int SpecialsFromDay = 15;
+
+        /// <summary>
+        /// The day of the growth curves that day <paramref name="day"/> is on: 0 up to <see cref="GrowthFromDay"/>, then the
+        /// rest of the game pressed into what is left, so the final day is the final day (at F = 100: day 5 → 0, day 50
+        /// → 47, day 100 → 100). Integer arithmetic: the same on every PC.
         /// </summary>
         public static int GrowthDay(int day, int finalDay)
         {
             int f = Math.Max(1, finalDay);
-            if (day <= CalmDays) return 0;
-            if (f <= CalmDays) return day;
-            return (int)((long)(day - CalmDays) * f / (f - CalmDays));
+            if (day <= GrowthFromDay) return 0;
+            if (f <= GrowthFromDay) return day;
+            return (int)((long)(day - GrowthFromDay) * f / (f - GrowthFromDay));
         }
 
         /// <summary>The toughness curve itself, on a growth day (see <see cref="ToughAt"/>).</summary>
@@ -119,19 +123,19 @@ namespace TABMultiplayer.Settlements
         /// <summary>
         /// Days a hard choice takes to come in fully, after the calm days: a quarter of the game (50 days: 13, 100: 25).
         /// What lies above the default (wave size above x1, toughness above +3) grows from nothing on day
-        /// <see cref="CalmDays"/> to all of it this many days later (at F = 100: day 40); the default and the easier
+        /// <see cref="GrowthFromDay"/> to all of it this many days later (at F = 100: day 40); the default and the easier
         /// choices are not touched, so only the hard rooms get the longer start.
         /// </summary>
         public static int RampDays(int finalDay) => Math.Max(1, (Math.Max(1, finalDay) * RampSharePercent + 50) / 100);
 
         /// <summary>The day a hard choice is at full strength.</summary>
-        public static int FullDay(int finalDay) => CalmDays + RampDays(finalDay);
+        public static int FullDay(int finalDay) => GrowthFromDay + RampDays(finalDay);
 
         /// <summary>The wave size on that day, in percent. Integer arithmetic: the same on every PC.</summary>
         public static int WaveAt(int day, int waves, int finalDay)
         {
             if (waves <= DefaultWaves) return waves;
-            int ramp = RampDays(finalDay), d = day - CalmDays;
+            int ramp = RampDays(finalDay), d = day - GrowthFromDay;
             if (d >= ramp) return waves;
             return DefaultWaves + (waves - DefaultWaves) * Math.Max(0, d) / ramp;
         }
@@ -140,7 +144,7 @@ namespace TABMultiplayer.Settlements
         public static int ToughNow(int day, int tough, int finalDay)
         {
             int full = ToughAt(day, tough, finalDay);
-            int ramp = RampDays(finalDay), d = day - CalmDays;
+            int ramp = RampDays(finalDay), d = day - GrowthFromDay;
             if (tough <= DefaultTough || d >= ramp) return full;
             int easy = ToughAt(day, DefaultTough, finalDay);
             return easy + (int)((long)(full - easy) * Math.Max(0, d) / ramp);
@@ -159,8 +163,8 @@ namespace TABMultiplayer.Settlements
             string X(int pct) => "x" + (pct / 100f).ToString("0.##", CultureInfo.InvariantCulture);
             if (waves > DefaultWaves || tough > DefaultTough)
                 parts.Add("초반 적응: " + (waves > DefaultWaves && tough > DefaultTough ? "웨이브 규모와 좀비 체력" : waves > DefaultWaves ? "웨이브 규모" : "좀비 체력") + "에서 기본보다 높은 부분"
-                          + "은 " + CalmDays + "일부터 " + RampDays(finalDay) + "일에 걸쳐 서서히 오릅니다"
-                          + (waves > DefaultWaves ? " (웨이브 규모 " + CalmDays + "일까지 " + X(WaveAt(CalmDays, waves, finalDay)) + ", " + FullDay(finalDay) + "일부터 " + X(waves) + ")" : "") + ".");
+                          + "은 " + GrowthFromDay + "일부터 " + RampDays(finalDay) + "일에 걸쳐 서서히 오릅니다"
+                          + (waves > DefaultWaves ? " (웨이브 규모 " + GrowthFromDay + "일까지 " + X(WaveAt(GrowthFromDay, waves, finalDay)) + ", " + FullDay(finalDay) + "일부터 " + X(waves) + ")" : "") + ".");
             int wall = WallStartLevel(waves);
             if (wall > 1) parts.Add("벽이 " + wall + "단계로 시작합니다 (벽·성문 내구도와 수리 속도 " + WallLevels.Percent(wall) + "%).");
             return string.Join("\n· ", parts);

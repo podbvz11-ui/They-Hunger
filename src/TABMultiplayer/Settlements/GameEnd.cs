@@ -91,8 +91,9 @@ namespace TABMultiplayer.Settlements
             DXHelper_Task.ExecuteWithDelay(2000, () => ZXSystem_GameLevel.get_Current()?.EndGame(won: true));
         }
 
-        /// <summary>The wave of that name still to come: the regular wave is two events since the calm days (2026-12-12),
-        /// the first ending on day HungerRules.CalmDays; the one with the lowest ID that has not ended, else the last.</summary>
+        /// <summary>The wave of that name still to come: games started with a build of 2026-12-12 (growth from day 15) have
+        /// the regular wave as two events, the first ending on day 15; the one with the lowest ID that has not ended, else
+        /// the last.</summary>
         private static ZXLevelEvent Event(ZXLevelState st, string name)
         {
             List<ZXLevelEvent> all = st.LevelEvents?.Where(ev => ev != null && ev.Name == name).OrderBy(ev => ev.ID).ToList();
