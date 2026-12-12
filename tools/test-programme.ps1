@@ -623,8 +623,8 @@ finally {
     $leftover = @(Get-Process TheyAreBillions -ErrorAction SilentlyContinue)
     if ($script:aborted -and $leftover.Count -gt 0) {
         Write-Host "aborted: closing $($leftover.Count) test window(s)"
-        foreach ($p in $leftover) { try { $p.Kill() } catch { } }
-        Start-Sleep -Seconds 3
+        . (Join-Path $PSScriptRoot "dialog-guard.ps1")
+        Stop-TestGames $GameDir # quit trigger (a normal exit), killed only when stuck
     }
     if (Test-Path "$iniPath.before-run-tests") { Copy-Item "$iniPath.before-run-tests" $iniPath -Force; Remove-Item "$iniPath.before-run-tests" -Force; Write-Host "ini restored from the run-tests backup" }
     $gameConfig = Join-Path $docs "Configuration.txt"

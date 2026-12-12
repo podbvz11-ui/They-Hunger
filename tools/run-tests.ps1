@@ -368,9 +368,7 @@ for ($i = 1; $i -le $Runs; $i++) {
     while ((Get-GameProcesses).Count -gt 0) {
         if ((Get-Date) -gt $deadline) {
             Write-Note "TIMEOUT batch $i did not finish within $RunTimeoutSec s; closing the windows"
-            foreach ($p in Get-GameProcesses) { $p.CloseMainWindow() | Out-Null }
-            Start-Sleep -Seconds 30
-            foreach ($p in Get-GameProcesses) { $p.Kill() }
+            Stop-TestGames $GameDir -TimeoutSec 30 # quit trigger (a normal exit), killed only when stuck
             break
         }
         Start-Sleep -Seconds 1

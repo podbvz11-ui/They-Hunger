@@ -17,7 +17,8 @@ $mod = Join-Path $GameDir "Mods\TheyHungerEditor"
 $log = Join-Path $mod "TheyHungerEditor.log"
 if (-not (Test-Path $mod)) { throw "Editor tools not deployed: dotnet build src/TheyHunger.EditorTools -c Release -p:DeployToGame=true" }
 
-Get-Process TheyAreBillions -ErrorAction SilentlyContinue | Stop-Process -Force
+. (Join-Path $PSScriptRoot "dialog-guard.ps1")
+Stop-TestGames $GameDir # a window still open from before: a normal exit, killed only when stuck
 if ($Commands.Count -gt 0) { $Commands -join "`n" | Set-Content -Encoding ascii (Join-Path $mod "editor-commands.txt") }
 if (Test-Path $log) { Remove-Item $log }
 
@@ -26,7 +27,6 @@ $p = Start-Process -FilePath $exe -ArgumentList "-editor" -WorkingDirectory $Gam
 Write-Host "Editor started (pid $($p.Id))."
 if ($Commands.Count -eq 0) { return }
 # Unattended: dialogs of the game window (the mod loader's questions, error boxes) are answered and logged.
-. (Join-Path $PSScriptRoot "dialog-guard.ps1")
 $dialogLog = Join-Path $mod "dialogs.log"
 if (Test-Path $dialogLog) { Remove-Item $dialogLog }
 Start-DialogGuard $dialogLog | Out-Null

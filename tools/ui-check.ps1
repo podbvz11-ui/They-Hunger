@@ -122,8 +122,7 @@ try {
     }
 }
 finally {
-    foreach ($p in Get-GameProcesses) { try { $p.Kill() } catch { } }
-    Start-Sleep -Seconds 3
+    Stop-TestGames $GameDir # a normal exit: no "did not shut down normally" question at the next start
     Copy-Item $backup $ini -Force
     Remove-Item $backup
     if (Test-Path $gameConfigBackup) { Copy-Item $gameConfigBackup $gameConfig -Force; Remove-Item $gameConfigBackup }

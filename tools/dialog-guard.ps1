@@ -4,7 +4,8 @@
 #   Invoke-DialogGuard          answers every open dialog once, returns "ANSWERED <button>: <title> | <text>" lines
 #   Start-DialogGuard $log      the same every 0.7 s in a hidden process (dialog-watch.ps1) until this script ends,
 #                               lines appended to $log
-#   Clear-LoaderCrashFlag $dir  the loader's "the game did not exit normally" flag back to true (tests end games by killing)
+#   Stop-TestGames $dir         ends the game windows normally (quit trigger), kills only what does not end
+#   Clear-LoaderCrashFlag $dir  the loader's "the game did not exit normally" flag back to true (after a kill)
 #
 # The answer, by button id, so it works in every Windows language (a Korean Windows does not label them Yes/No):
 #   No when there is one: the mod loader's "the game did not shut down normally, disable all mods?" (Yes disables
@@ -76,6 +77,37 @@ function Invoke-DialogGuard {
 function Start-DialogGuard([string]$Log) {
     Start-Process powershell -WindowStyle Hidden -PassThru -ArgumentList @(
         "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$script:DialogGuardWatcher`"", "-ParentPid", $PID, "-LogFile", "`"$Log`"")
+}
+
+# Ends the game windows the way a player would, not by killing them: quit[.iN].trigger makes the mod call
+# Environment.Exit (QuitTrigger.cs), so the loader records a normal exit and nothing asks at the next start. A window
+# that is still there after $TimeoutSec (stuck, or a build without QuitTrigger) is killed, and the loader's crash flag
+# is reset. Instance N is the process whose id is in <mod>\instance[.iN].pid. -Processes limits it to those processes.
+function Stop-TestGames([string]$Dir, [int]$TimeoutSec = 20, [System.Diagnostics.Process[]]$Processes = $null) {
+    $mod = Join-Path $Dir "Mods\TheyHunger"
+    $running = @(Get-Process TheyAreBillions -ErrorAction SilentlyContinue)
+    if ($Processes) { $ids = @($Processes | ForEach-Object { $_.Id }); $running = @($running | Where-Object { $ids -contains $_.Id }) }
+    if ($running.Count -eq 0) { Clear-LoaderCrashFlag $Dir; return }
+    $written = @()
+    foreach ($pidFile in Get-ChildItem $mod -Filter "instance*.pid" -ErrorAction SilentlyContinue) {
+        $id = 0
+        if (-not [int]::TryParse(([IO.File]::ReadAllText($pidFile.FullName)).Trim(), [ref]$id)) { continue }
+        if (-not ($running | Where-Object { $_.Id -eq $id })) { continue }
+        $trigger = Join-Path $mod (($pidFile.BaseName -replace "^instance", "quit") + ".trigger")
+        [IO.File]::WriteAllText($trigger, "quit")
+        $written += $trigger
+    }
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    while ((Get-Date) -lt $deadline -and @($running | Where-Object { -not $_.HasExited }).Count -gt 0) {
+        Invoke-DialogGuard | Out-Null # a dialog of a closing window must not hold it open
+        Start-Sleep -Milliseconds 300
+    }
+    $killed = 0
+    foreach ($p in $running) { if (-not $p.HasExited) { try { $p.Kill(); $killed++ } catch { } } }
+    if ($killed -gt 0) { Start-Sleep -Seconds 2 }
+    foreach ($t in $written) { if (Test-Path $t) { Remove-Item $t -ErrorAction SilentlyContinue } } # not for the next game
+    Clear-LoaderCrashFlag $Dir
+    if ($killed -gt 0) { Write-Host "Stop-TestGames: $killed window(s) did not end within $TimeoutSec s and were killed" }
 }
 
 function Clear-LoaderCrashFlag([string]$Dir) {
