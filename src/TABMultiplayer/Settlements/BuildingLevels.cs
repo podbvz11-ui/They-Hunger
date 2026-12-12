@@ -202,7 +202,13 @@ namespace TABMultiplayer.Settlements
         /// <summary>v × level, held at int.MaxValue (no level limit: a very high level must not wrap round to a low price).</summary>
         private static int Times(int v, int level) => (int)Math.Min(int.MaxValue, (long)v * Math.Max(1, level));
 
-        internal static int Scale(int v, int level) => level <= 1 || v <= 0 ? v : (int)Math.Min(int.MaxValue, Math.Round(v * Factor(level)));
+        /// <summary>
+        /// A number at a level: v × <see cref="Factor"/>, rounded, and at least one more for every level above 1 (user
+        /// 2026-12-12, a tent's 2 workers: +40 % is 0.8 a level, and the rounding gave levels 3 and 4 both 4 workers, a
+        /// level-up that added nothing).
+        /// </summary>
+        internal static int Scale(int v, int level) =>
+            level <= 1 || v <= 0 ? v : (int)Math.Min(int.MaxValue, Math.Max(Math.Round(v * Factor(level)), (double)v + (level - 1)));
 
         // ---------------- the order ----------------
 
@@ -842,6 +848,15 @@ namespace TABMultiplayer.Settlements
                 // A farm (user 2026-12-12: "농장을 레벨업해도 어느순간 식량이 늘지 않는 버그"): its food must follow its level.
                 Structure farm = Put(EntityTemplates.Buildings.get_Farm(), Near);
                 if (farm != null) _testOthers.Add(farm);
+                // Every other kind that gives something (user 2026-12-12: "모든 건물 레벨업이 자원획득 표시에 제대로 표기되는지"):
+                // stone and iron, energy, hunted food.
+                Structure quarry = Put(EntityTemplates.Buildings.get_Quarry(), s => terrain.GetResourcesAtAreaFor(s.CellArea, s).Stone * 1000 + Near(s));
+                if (quarry != null) _testOthers.Add(quarry);
+                Structure mill2 = Put(EntityTemplates.Buildings.get_MillWood(), Near);
+                if (mill2 != null) _testOthers.Add(mill2);
+                Structure hunter = Put(EntityTemplates.Buildings.get_HunterCottage(), s => terrain.GetResourcesAtAreaFor(s.CellArea, s).Food * 1000 + Near(s));
+                if (hunter != null) _testOthers.Add(hunter);
+                UI.DevMode.AddTestStorage(TestSettlement, 20000); // the level prices outgrow a small warehouse
                 _test = Put(EntityTemplates.Buildings.get_TentHouse(), Near);
                 _testTwin = Put(EntityTemplates.Buildings.get_TentHouse(), Near); // levels with _test: two selected tents, one click
                 _testWall =Put(EntityTemplates.Buildings.get_WallStone(), Near, gameCheck: false);
@@ -920,7 +935,12 @@ namespace TABMultiplayer.Settlements
                              + (m.Disposed ? "GONE (life " + (m.get_CLife()?.Life.ToString() ?? "-") + ", infected " + m.Infected + ", enabled " + m.Enabled + ")" : SupplyText(m)
                                 + (m.get_CLife() is CLife life && life.Damage > 0 ? " damage " + life.Damage + " life " + life.Life : ""))))
                          + " | settlement colonists " + st._Colonists + " workers " + st._WorkersUsed + "/" + st._TotalWorkers
-                         + " food " + st._FoodUsed + "/" + st._TotalFood + " storage " + st._TotalResourcesStorage + " gold " + st.Gold + " wood " + st.Wood);
+                         + " food " + st._FoodUsed + "/" + st._TotalFood + " storage " + st._TotalResourcesStorage + " gold " + st.Gold + " wood " + st.Wood
+                         // The top bar's income (UpdateResourcesStats) and the house's own numbers (user 2026-12-12: do the
+                         // levels show in the income?).
+                         + " | income wood " + st.WoodProduction + " stone " + st.StoneProduction + " iron " + st.IronProduction + " oil " + st.OilProduction
+                         + " gold " + st.GoldProduction + " energy " + st._EnergyUsed + "/" + st._TotalEnergy
+                         + (h.get_Params() is ZXEntityDefaultParams hp ? " | house params colonists " + hp.Colonists + " workers " + hp.WorkersSupply + " gold " + hp.GoldGen + " gold/colonist " + hp.GoldGenPerColonist : ""));
             }
             finally { if (Settlements.Active) Economy.Ensure(before); }
         }

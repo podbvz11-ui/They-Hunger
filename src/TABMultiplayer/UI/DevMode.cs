@@ -48,6 +48,9 @@ namespace TABMultiplayer.UI
 
         public static int StorageOf(int s) { lock (ExtraStorage) return ExtraStorage.TryGetValue(s, out int v) ? v : 0; }
 
+        /// <summary>Test (BuildingLevels' level test, logic tick on every PC): more storage for a settlement, as the resources tool gives.</summary>
+        internal static void AddTestStorage(int s, int add) { lock (ExtraStorage) ExtraStorage[s] = StorageOf(s) + add; }
+
         public static int SupplyOf(int s) { lock (ExtraStorage) return ExtraSupply.TryGetValue(s, out int v) ? v : 0; }
 
         public static bool IsInvulnerable(int s) { lock (ExtraStorage) return Invulnerable.Contains(s); }
