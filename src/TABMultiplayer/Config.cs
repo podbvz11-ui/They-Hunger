@@ -252,6 +252,9 @@ namespace TABMultiplayer
         /// <summary>Test only (They Hunger map): from this tick each player walks the start unit to the nearest free stronghold and founds the Command Center there.</summary>
         public int TestFoundHqAtTick { get; private set; }
 
+        /// <summary>Test (the play video): TestFoundHqAtTick skips this many strongholds, so the start unit walks farther (0 = the nearest).</summary>
+        public int TestFoundHqSkip { get; private set; }
+
         /// <summary>Test only (They Hunger map): at this tick the last settlement's start unit dies (before it founded).</summary>
         public int TestKillStartUnitAtTick { get; private set; }
 
@@ -391,6 +394,9 @@ namespace TABMultiplayer
         /// (with settlements), the camera centres on that cell or the middle of the settlement starts, showing <c>width</c>
         /// scene units across (the game's normal view is 30; more = zoomed out). View only.</summary>
         public string TestCameraAt { get; private set; } = "";
+        /// <summary>Test (the play video): "follow[,width]" (the own start unit, then its Command Center) or
+        /// "entrance[,width[,dx,dy]]" (the own stronghold's entrance): a camera that glides there on every drawn frame. View only.</summary>
+        public string TestDemoCamera { get; private set; } = "";
         /// <summary>Test: Chase ignores control groups in a lockstep game (Determinism.ChaseGroupsFix; default on).</summary>
         public bool TestChaseGroupsFix { get; private set; } = true;
         /// <summary>Research: priority of the logic task's thread (0 normal, 1 above normal, 2 highest).</summary>
@@ -745,6 +751,7 @@ RestoreSaveOnStart =
                 config.TestColorAllSettlement = GetInt(values, "TestColorAllSettlement", 0);
                 config.TestGiftAtTick = GetInt(values, "TestGiftAtTick", 0);
                 config.TestFoundHqAtTick = GetInt(values, "TestFoundHqAtTick", 0);
+                config.TestFoundHqSkip = Math.Max(0, GetInt(values, "TestFoundHqSkip", 0));
                 config.TestKillStartUnitAtTick = GetInt(values, "TestKillStartUnitAtTick", 0);
                 config.TestMapImage = GetBool(values, "TestMapImage", false);
                 config.TestRingPercent = GetInt(values, "TestRingPercent", 0);
@@ -803,6 +810,7 @@ RestoreSaveOnStart =
                 config.TestMaxRunSeconds = GetInt(values, "TestMaxRunSeconds", 300);
                 config.TestCenterOnRemoteGhost = GetBool(values, "TestCenterOnRemoteGhost", false);
                 if (values.TryGetValue("TestCameraAt", out var camAt)) config.TestCameraAt = camAt.Trim();
+                if (values.TryGetValue("TestDemoCamera", out var demoCam)) config.TestDemoCamera = demoCam.Trim();
                 config.TestChaseGroupsFix = GetBool(values, "TestChaseGroupsFix", true);
                 config.TestLogicThreadPriority = GetInt(values, "TestLogicThreadPriority", 0);
                 config.TestParallelEntityPass = GetBool(values, "TestParallelEntityPass", true);

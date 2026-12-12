@@ -553,7 +553,7 @@ namespace TABMultiplayer.Settlements
                 List<int> near = Enumerable.Range(0, r.Cells.Count).Where(i => r.Cells[i].Count >= MinStrongholdCells)
                     .OrderBy(i => Dist(r.Centres[i], u.Cell)).ThenBy(i => i).ToList();
                 if (near.Count == 0) continue;
-                int room = near[Math.Min(s - 1, near.Count - 1)];
+                int room = near[Math.Min(s - 1 + (DeterminismTest.CurrentConfig?.TestFoundHqSkip ?? 0), near.Count - 1)];
                 PointF c = r.Centres[room];
                 Point target = r.Cells[room].OrderBy(p => Dist(c, p)).ThenBy(p => p.X).ThenBy(p => p.Y)
                     .FirstOrDefault(p => DXWorldGrid.IsCellAvailable(p, (uint)ZXBlockMask.All));

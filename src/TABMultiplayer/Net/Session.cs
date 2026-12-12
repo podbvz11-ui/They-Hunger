@@ -410,15 +410,18 @@ namespace TABMultiplayer.Net
             Mode = "save";
             SaveName = Clean(saveName);
             BringIntoMultiplayerFolder(SaveName);
-            SaveInfo = Settlements.Settlements.ReadSaveInfo(Path.Combine(MultiplayerFolder(), SaveName + Settlements.Settlements.SidecarExtension));
-            if (SaveInfo != null)
+            string sidecar = Path.Combine(MultiplayerFolder(), SaveName + Settlements.Settlements.SidecarExtension);
+            SaveInfo = Settlements.Settlements.ReadSaveInfo(sidecar);
+            if (SaveInfo != null) Kind = SaveInfo.Versus ? GameMode.Versus : GameMode.Coop; // the save decides the mode
+            // A save of one settlement too: the resource multiplier and They Hunger's rules it was played with
+            // (older saves: the defaults they were played with).
+            var played = SaveInfo ?? Settlements.Settlements.ReadSaveInfo(sidecar, anyCount: true);
+            if (played != null)
             {
-                Kind = SaveInfo.Versus ? GameMode.Versus : GameMode.Coop; // the save decides the mode
-                if (SaveInfo.Resources > 0) ResourceFactor = SaveInfo.Resources; // and the resource multiplier it was played with
-                // and They Hunger's rules (older saves: the defaults they were played with)
-                FinalDay = Settlements.HungerRules.Clean(SaveInfo.FinalDay, Settlements.HungerRules.FinalDays, Settlements.HungerRules.DefaultFinalDay);
-                ToughPerDay = Settlements.HungerRules.Clean(SaveInfo.ToughPerDay, Settlements.HungerRules.ToughChoices, Settlements.HungerRules.DefaultTough);
-                WavePercent = Settlements.HungerRules.Clean(SaveInfo.WavePercent, Settlements.HungerRules.WaveChoices, Settlements.HungerRules.DefaultWaves);
+                if (played.Resources > 0) ResourceFactor = played.Resources;
+                FinalDay = Settlements.HungerRules.Clean(played.FinalDay, Settlements.HungerRules.FinalDays, Settlements.HungerRules.DefaultFinalDay);
+                ToughPerDay = Settlements.HungerRules.Clean(played.ToughPerDay, Settlements.HungerRules.ToughChoices, Settlements.HungerRules.DefaultTough);
+                WavePercent = Settlements.HungerRules.Clean(played.WavePercent, Settlements.HungerRules.WaveChoices, Settlements.HungerRules.DefaultWaves);
             }
             ApplySaveSeats();
             foreach (Slot s in Slots) if (s.Player != 1) s.Ready = false; // settings changed: everyone confirms again
