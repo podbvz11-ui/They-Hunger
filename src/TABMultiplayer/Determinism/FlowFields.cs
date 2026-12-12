@@ -16,7 +16,9 @@ namespace TABMultiplayer.Determinism
     ///
     /// Here, a search whose target cell is blocked uses a distance field instead: once per (grid, mask, target) per tick,
     /// a Dijkstra from the free cells nearest the target (the game's own heuristic) with the game's own moves (8
-    /// directions, 100/141, no corner cutting). Every zombie of the wave then walks it downhill. A zombie in a region that
+    /// directions, 100/141, no corner cutting), grown only as far as the searches of that tick need (Settle; They Hunger,
+    /// 2026-12-12: zombies at the walls ask for the wall next to them, and whole-map fields cost 55-70 ms per tick).
+    /// Every zombie of the wave then walks it downhill. A zombie in a region that
     /// cannot reach those cells (e.g. a walled base) gets a field of its region towards its cell nearest the target, as
     /// the game's nearPath does: it goes to the wall. The answer has the game's format (turning points, then the end).
     /// Only the grid decides (no timing, no thread order): the same on every PC.
@@ -36,7 +38,8 @@ namespace TABMultiplayer.Determinism
             public uint Mask;
             public Point End;
             public int W, H;
-            public int[] Dist;          // the main field (from the free cells nearest the target)
+            public int[] Dist;          // the main field (from the free cells nearest the target), settled as far as asked
+            public MinHeap Heap;        // the main field's frontier: it grows only as far as a search needs (Settle)
             public int[] Region;        // region id of cells reached by a region field (0 = none yet)
             public readonly List<int[]> RegionFields = new List<int[]>();
         }
@@ -55,7 +58,7 @@ namespace TABMultiplayer.Determinism
         }
 
         private static long _tick = -1;
-        private static long _paths, _built, _regions, _fallbacks, _buildTicks, _logBucket;
+        private static long _paths, _built, _regions, _fallbacks, _buildTicks, _logBucket, _settled;
 
         public static bool Enabled = true;
 
@@ -120,15 +123,66 @@ namespace TABMultiplayer.Determinism
         private static List<Point> Path(uint[,] grid, uint mask, Point p1, Point p2, bool nearPath)
         {
             Target t = Get(grid, mask, p2);
-            int[] dist = t.Dist;
-            if (dist == null || Best(t, dist, p1) == Inf)
+            lock (t)
             {
-                // Not reachable from the cells next to the target: without nearPath the game finds nothing either.
-                if (!nearPath) return null;
-                dist = RegionField(t, p1);
-                if (dist == null) return null;
+                if (Settle(t, p1) != Inf) return Walk(t, t.Dist, p1);
             }
-            return Walk(t, dist, p1);
+            // Not reachable from the cells next to the target: without nearPath the game finds nothing either.
+            if (!nearPath) return null;
+            int[] dist = RegionField(t, p1);
+            if (dist == null) return null;
+            lock (t) return Walk(t, dist, p1);
+        }
+
+        /// <summary>
+        /// Grows the main field until p1's cost is final; returns it (Inf: p1 cannot reach the seeds).
+        /// A wave's zombies mostly ask for the wall or building next to them, so the field stays small; before, every
+        /// field ran over the whole map (~27 ms on They Hunger's map, 2-3 new targets per tick at the walls).
+        /// The answer is the one the whole field gives: Dijkstra settles cells in cost order (ties by cell), so a settled
+        /// cell's cost is final. A cell not settled yet costs at least the frontier, which is at least p1's cost once
+        /// the loop ends, so it can never be the best step of the walk from p1 or from any cell on it (those cost less).
+        /// How far a field has grown depends only on which searches came, not on their order: the same on every PC.
+        /// Under lock (t).
+        /// </summary>
+        private static int Settle(Target t, Point p1)
+        {
+            MinHeap heap = t.Heap;
+            int[] dist = t.Dist;
+            int best = Best(t, dist, p1), pops = 0;
+            long t0 = Stopwatch.GetTimestamp();
+            while (heap.Count > 0 && heap.PeekKey() < best)
+            {
+                heap.Pop(out int d0, out int u);
+                if (d0 != dist[u]) continue;
+                Relax(t, dist, heap, u, d0, null, 0);
+                pops++;
+                // Only a cell within two steps of p1 changes p1's cost or a neighbour's.
+                int ux = u % t.W, uy = u / t.W;
+                if (Math.Abs(ux - p1.X) <= 2 && Math.Abs(uy - p1.Y) <= 2) best = Best(t, dist, p1);
+            }
+            if (pops > 0)
+            {
+                Interlocked.Add(ref _settled, pops);
+                Interlocked.Add(ref _buildTicks, Stopwatch.GetTimestamp() - t0);
+            }
+            return best;
+        }
+
+        /// <summary>One settled cell u: the cells that step onto it get their cost through it.</summary>
+        private static void Relax(Target t, int[] dist, MinHeap heap, int u, int d0, int[] region, int regionId)
+        {
+            int ux = u % t.W, uy = u / t.W;
+            for (int d = 0; d < 8; d++)
+            {
+                // The walker steps from v to u: the same rule backwards (the corner cells are the same two cells).
+                int vx = ux - Dir[d, 0], vy = uy - Dir[d, 1];
+                if (!Free(t, vx, vy)) continue;
+                if (d >= 4 && (!Free(t, ux, vy) || !Free(t, vx, uy))) continue;
+                int v = vy * t.W + vx;
+                if (region != null && region[v] != regionId) continue;
+                int nd = d0 + (d >= 4 ? 141 : 100);
+                if (nd < dist[v]) { dist[v] = nd; heap.Push(nd, v); }
+            }
         }
 
         private static Target Get(uint[,] grid, uint mask, Point end)
@@ -153,9 +207,9 @@ namespace TABMultiplayer.Determinism
                     {
                         _logBucket = tick / 300;
                         if (_paths + _fallbacks > 0)
-                            Log.Info("FlowFields at tick " + tick + ": " + _paths + " path(s) from " + _built + " field(s) and " + _regions + " region field(s) in "
+                            Log.Info("FlowFields at tick " + tick + ": " + _paths + " path(s) from " + _built + " field(s) (" + _settled + " cells settled) and " + _regions + " region field(s) in "
                                      + (_buildTicks * 1000.0 / Stopwatch.Frequency).ToString("0") + " ms; " + _fallbacks + " left to the game's search (last 300 ticks)");
-                        _paths = _built = _regions = _fallbacks = _buildTicks = 0;
+                        _paths = _built = _regions = _fallbacks = _buildTicks = _settled = 0;
                     }
                 }
                 var key = (grid, mask, end.X, end.Y);
@@ -165,8 +219,11 @@ namespace TABMultiplayer.Determinism
             {
                 if (t.Dist == null)
                 {
+                    // Only the seeds: Settle grows the field as far as the searches need.
                     long t0 = Stopwatch.GetTimestamp();
-                    t.Dist = Dijkstra(t, NearestFree(t), null, 0);
+                    t.Dist = Take(t.W * t.H, Inf);
+                    t.Heap = new MinHeap(4096);
+                    foreach (int s in NearestFree(t)) { t.Dist[s] = 0; t.Heap.Push(0, s); }
                     Interlocked.Add(ref _buildTicks, Stopwatch.GetTimestamp() - t0);
                     Interlocked.Increment(ref _built);
                 }
@@ -218,18 +275,7 @@ namespace TABMultiplayer.Determinism
             {
                 heap.Pop(out int d0, out int u);
                 if (d0 != dist[u]) continue;
-                int ux = u % t.W, uy = u / t.W;
-                for (int d = 0; d < 8; d++)
-                {
-                    // The walker steps from v to u: the same rule backwards (the corner cells are the same two cells).
-                    int vx = ux - Dir[d, 0], vy = uy - Dir[d, 1];
-                    if (!Free(t, vx, vy)) continue;
-                    if (d >= 4 && (!Free(t, ux, vy) || !Free(t, vx, uy))) continue;
-                    int v = vy * t.W + vx;
-                    if (region != null && region[v] != regionId) continue;
-                    int nd = d0 + (d >= 4 ? 141 : 100);
-                    if (nd < dist[v]) { dist[v] = nd; heap.Push(nd, v); }
-                }
+                Relax(t, dist, heap, u, d0, region, regionId);
             }
             return dist;
         }
@@ -342,6 +388,7 @@ namespace TABMultiplayer.Determinism
             private long[] _items;
             public int Count;
             public MinHeap(int capacity) { _items = new long[capacity]; }
+            public int PeekKey() => (int)(_items[0] >> 32);
             public void Push(int d, int cell)
             {
                 if (Count == _items.Length) Array.Resize(ref _items, Count * 2);
