@@ -25,7 +25,7 @@ namespace TABMultiplayer.UI
     /// </summary>
     internal static class MultiplayerMenu
     {
-        private const int PageFind = 0, PageHost = 1, PageLobby = 2, PageFeedback = 4;
+        private const int PageFind = 0, PageHost = 1, PageLobby = 2;
 
         private static ZXWindowTab _window;
         private static Session.Phase _lastPhase = Session.Phase.Idle;
@@ -111,13 +111,6 @@ namespace TABMultiplayer.UI
         private static TextField _chatField;
         private static ZXButtonSteam _readyStartButton, _leaveButton; // in the window's own button bar: always visible
 
-        // Feedback
-        private static TextField _feedbackField;
-        private static OptionBox _feedbackLogsBox;
-        private static DXTextObject _feedbackStatus;
-        private static ZXButtonScreen _feedbackSend;
-        private static bool _feedbackLogs = true;
-
         // ================= main menu button =================
 
         [HarmonyPatch(typeof(ZXSystem_StartScreen), nameof(ZXSystem_StartScreen.OnLoad))]
@@ -167,7 +160,7 @@ namespace TABMultiplayer.UI
                 CreateHostPage(_window.AddPage("방 만들기").Panel);
                 CreateLobbyPage(_window.AddPage("방").Panel);
                 OptionsPage.Build(_window.AddPage("설정").Panel); // the same rows as Options > Multiplayer (user, 2026-12-02)
-                CreateFeedbackPage(_window.AddPage("의견 보내기").Panel); // user, 2026-12-09
+                // No feedback page (user 2026-12-12: "피드백 자체는 받지 않을거야"; the upstream's went to its developer's Discord).
                 _window.AddButton(ZXWindow.TButtonPosition.Left, "닫기", null, DXKeys.Escape, -120).Activated += _ => Close(leave: true);
                 // Lobby: Ready / Start and Leave in the window's button bar, so they never scroll away (user, 2026-12-02).
                 _leaveButton = _window.AddButton(ZXWindow.TButtonPosition.Center, "나가기", null, DXKeys.None, 0);
@@ -365,57 +358,6 @@ namespace TABMultiplayer.UI
             _joinPasswordField.MaxLength = 32;
             _joinPasswordField.Masked = true;
             _joinPasswordField.Submitted += _ => ConnectDirect();
-        }
-
-        // ================= Feedback =================
-
-        /// <summary>
-        /// Feedback to the developer (user, 2026-12-09): a line of text and, by default, the logs, sent to Discord (Net/Feedback).
-        /// </summary>
-        private static void CreateFeedbackPage(DXScrollablePanel panel)
-        {
-            DXObject c = panel.Content;
-            float w = panel.ContentWidth, y = U * 5f;
-            Label(c, 0, y, w, "의견 보내기", title: true);
-            y += U * 30f;
-            Label(c, 0, y, w, "버그를 찾았거나 아이디어가 있나요? 개발자에게 알려 주세요. 메시지는 모드의 디스코드로 갑니다.");
-            y += U * 26f;
-            Label(c, 0, y, w, "무슨 일이 있었고 무엇을 기대했는지 적어 주세요 (최대 " + Feedback.MaxTextChars + "자).");
-            y += U * 30f;
-            _feedbackField = Field(c, 0, y, w, "", "여기에 의견을 입력하고 보내기를 누르세요");
-            _feedbackField.MaxLength = Feedback.MaxTextChars;
-            _feedbackField.ShowLastChars = Math.Max(20, (int)(w / (U * 8f)) - 6);
-            _feedbackField.Submitted += _ => SendFeedback();
-            y += U * 36f;
-            _feedbackLogsBox = new OptionBox(c, 0, y, U * 410f, U * 160f, U * 22f, "로그 첨부", i => { _feedbackLogs = i == 0; RefreshFeedback(); }, descriptionHeight: U * 40f);
-            y += U * 70f;
-            _feedbackSend = Button(c, 0, y, U * 120f, "보내기", SendFeedback);
-            _feedbackStatus = Label(c, U * 130f, y, w - U * 130f, "");
-            RefreshFeedback();
-        }
-
-        private static void SendFeedback()
-        {
-            if (_feedbackField == null) return;
-            Feedback.Send(_feedbackField.Value, PlayerName(), _feedbackLogs);
-            RefreshFeedback();
-        }
-
-        /// <summary>Main thread: the status of a send on its background thread (from the test poll, every 300 ms).</summary>
-        private static void RefreshFeedback()
-        {
-            if (_window == null || _feedbackStatus == null) return;
-            try
-            {
-                _feedbackLogsBox.Set(new[] { "예 (권장)", "아니요" }, _feedbackLogs ? 0 : 1, true, true,
-                    _feedbackLogs ? "첨부: 모드 로그, 게임 로그(ZXLog.txt), 마지막 게임 zip. 여기에는 내 스팀 이름과 함께한 플레이어들의 이름이 들어 있습니다."
-                                  : "메시지와 플레이어 이름만 보냅니다.");
-                if (Feedback.TakeSentOk()) _feedbackField.SetValue("");
-                string status = Feedback.Status;
-                if (_feedbackStatus.Text != status) _feedbackStatus.Text = status;
-                SetText(_feedbackSend, Feedback.Busy ? "보내는 중..." : "보내기");
-            }
-            catch (Exception ex) { Log.Error("UI: feedback page refresh failed", ex); }
         }
 
         /// <summary>LAN and Steam searches run at the same time; the list fills when both answered.</summary>
@@ -811,7 +753,6 @@ namespace TABMultiplayer.UI
                 try
                 {
                     AutoRefresh();
-                    RefreshFeedback();
                     string path = Path.Combine(ModEntry.DataPath, "uicmd" + Instance.FileSuffix + ".trigger");
                     if (!File.Exists(path)) return;
                     string[] lines = File.ReadAllLines(path);
@@ -934,9 +875,6 @@ namespace TABMultiplayer.UI
                 case "demolish": DemolishConfirm.Ask(4, () => Log.Info("UI: demolish question answered yes"), () => Log.Info("UI: demolish question answered no")); break;
                 case "exitdesktop": Log.Info("UI: test exit to desktop (as the main menu button)"); DXGame.Current.Dispose(); break;
                 case "pw": _joinPasswordField?.SetValue(arg); break;
-                case "feedbacktext": if (_window != null) SelectPage(PageFeedback); _feedbackField?.SetValue(arg); break;
-                case "feedbacklogs": _feedbackLogs = arg != "off"; RefreshFeedback(); break;
-                case "feedbacksend": SendFeedback(); break;
                 case "probe":
                 case "click":
                 case "tap":

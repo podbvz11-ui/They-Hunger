@@ -48,6 +48,9 @@ namespace TABMultiplayer.UI
 
         public static int StorageOf(int s) { lock (ExtraStorage) return ExtraStorage.TryGetValue(s, out int v) ? v : 0; }
 
+        /// <summary>Test (BuildingLevels' level test, logic tick on every PC): more storage for a settlement, as the resources tool gives.</summary>
+        internal static void AddTestStorage(int s, int add) { lock (ExtraStorage) ExtraStorage[s] = StorageOf(s) + add; }
+
         public static int SupplyOf(int s) { lock (ExtraStorage) return ExtraSupply.TryGetValue(s, out int v) ? v : 0; }
 
         public static bool IsInvulnerable(int s) { lock (ExtraStorage) return Invulnerable.Contains(s); }
@@ -306,9 +309,13 @@ namespace TABMultiplayer.UI
         {
             int now = st.ColonyHours;
             int moved = 0;
+            // The regular wave is two events since the calm days (2026-12-12): the one whose day has come, not both.
+            bool mainNow = st.LevelEvents.Any(e => e != null && e.Name == main && e.GameTimeH <= now && (e.MaxRepetitions <= 0 || e.NTimesTriggered < e.MaxRepetitions));
+            bool mainTaken = false;
             foreach (ZXLevelEvent ev in st.LevelEvents.Where(e => e != null && (e.Name == main || (e.Name ?? "").StartsWith(partPrefix, StringComparison.Ordinal))).OrderBy(e => e.ID).ToList())
             {
                 if (ev.Name != main && ev.GameTimeH > now) continue; // a part whose day has not come
+                if (ev.Name == main && ((mainNow && ev.GameTimeH > now) || mainTaken)) continue;
                 if (ev.MaxRepetitions > 0 && ev.NTimesTriggered >= ev.MaxRepetitions) continue;
                 int next = ev._StartTimeH + ev.NTimesTriggered * Math.Max(0, ev.RepeatTimeH);
                 int delta = next - now;
@@ -316,6 +323,7 @@ namespace TABMultiplayer.UI
                 ev._StartTimeH -= delta;
                 ev._StartNotifyTimeH -= delta;
                 moved++;
+                if (ev.Name == main) mainTaken = true;
             }
             return name + " 지금 옴 (" + moved + "개 묶음)";
         }

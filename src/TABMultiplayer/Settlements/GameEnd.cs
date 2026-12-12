@@ -91,8 +91,15 @@ namespace TABMultiplayer.Settlements
             DXHelper_Task.ExecuteWithDelay(2000, () => ZXSystem_GameLevel.get_Current()?.EndGame(won: true));
         }
 
-        private static ZXLevelEvent Event(ZXLevelState st, string name) =>
-            st.LevelEvents?.Where(ev => ev != null && ev.Name == name).OrderBy(ev => ev.ID).FirstOrDefault();
+        /// <summary>The wave of that name still to come: games started with a build of 2026-12-12 (growth from day 15) have
+        /// the regular wave as two events, the first ending on day 15; the one with the lowest ID that has not ended, else
+        /// the last.</summary>
+        private static ZXLevelEvent Event(ZXLevelState st, string name)
+        {
+            List<ZXLevelEvent> all = st.LevelEvents?.Where(ev => ev != null && ev.Name == name).OrderBy(ev => ev.ID).ToList();
+            if (all == null || all.Count == 0) return null;
+            return all.FirstOrDefault(ev => ev.MaxRepetitions <= 0 || ev.NTimesTriggered < ev.MaxRepetitions) ?? all[all.Count - 1];
+        }
 
         /// <summary>"5시간 후", "3일 7시간 후" (game minutes from now).</summary>
         private static string In(int minutes)
@@ -112,7 +119,7 @@ namespace TABMultiplayer.Settlements
             int wavesNow = HungerRules.WaveAt(st.ColonyDays, HungerRules.WavePercent, HungerRules.FinalDay);
             if (wavesNow != HungerRules.WavePercent)
                 tough += "   ·   웨이브 규모 x" + (wavesNow / 100f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
-                         + " (" + HungerRules.RampDays(HungerRules.FinalDay) + "일부터 x" + (HungerRules.WavePercent / 100f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + ")";
+                         + " (" + HungerRules.FullDay(HungerRules.FinalDay) + "일부터 x" + (HungerRules.WavePercent / 100f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + ")";
             var parts = new List<string>();
             int urgency = 0;
 

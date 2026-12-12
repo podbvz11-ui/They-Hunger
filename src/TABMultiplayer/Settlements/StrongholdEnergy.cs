@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using HarmonyLib;
 using ZX.Entities;
 using ZX.Systems;
@@ -154,6 +155,82 @@ namespace TABMultiplayer.Settlements
                          + (ok ? "" : " (" + ZX.Entities.ZXEntity.MessageForCannotBuildInCurrentCell + ")"));
             }
             finally { if (!solo) Settlements.Swap(back); }
+            WallsTest(cc, rooms[0], solo);
+        }
+
+        /// <summary>
+        /// Test (with the above): a block of stone walls three rows deep in settlement 1's stronghold, then may a fourth row
+        /// be placed (BuildAnywhere: yes; the game: "three wall rows"), and with a zombie next to the block may a wall be
+        /// demolished (BuildAnywhere: yes; the game: enemies near). Everything it made is removed again, on every PC.
+        /// </summary>
+        private static void WallsTest(CommandCenter cc, int room, bool solo)
+        {
+            // A free 7x7 area of the room, the nearest to the Command Center beyond 8 cells (fixed order).
+            var cells = new HashSet<Point>(Founding.StrongholdCells(room));
+            bool Free(int x0, int y0)
+            {
+                for (int x = x0 - 1; x <= x0 + 5; x++)
+                    for (int y = y0 - 1; y <= y0 + 5; y++)
+                    {
+                        var p = new Point(x, y);
+                        if (!cells.Contains(p) || !DXVision.DXWorldGrid.IsCellAvailable(p, (uint)ZX.ZXBlockMask.All) || DXVision.DXWorldGrid.EntitiesAtCell(x, y, uint.MaxValue).Count > 0) return false;
+                    }
+                return true;
+            }
+            Point at = Point.Empty;
+            int bestD = int.MaxValue;
+            foreach (Point p in Founding.StrongholdCells(room))
+            {
+                int d = System.Math.Abs(p.X - cc.Cell.X) + System.Math.Abs(p.Y - cc.Cell.Y);
+                if (d < 8 || d >= bestD || !Free(p.X, p.Y)) continue;
+                at = p; bestD = d;
+            }
+            if (at == Point.Empty) { Log.Info("Walls test: no free 7x7 area in settlement 1's stronghold"); return; }
+            int back = solo ? 0 : Settlements.Swap(1);
+            var made = new List<DXVision.DXEntity>();
+            try
+            {
+                // A block five wide and five deep, a wall at a time row by row, as a player builds it: each one asked
+                // first under our rules and under the game's.
+                var ghost = ZX.EntityTemplates.Buildings.get_WallStone().CreateInstance() as Structure;
+                int oursRefused = 0, gameRefused = 0;
+                string firstGameRefusal = "none";
+                for (int y = at.Y; y < at.Y + 5; y++)
+                    for (int x = at.X; x < at.X + 5; x++)
+                    {
+                        ghost.Cell = new Point(x, y);
+                        if (!Placeable(ghost)) oursRefused++;
+                        BuildAnywhere.TestGameRules = true;
+                        if (!Placeable(ghost))
+                        {
+                            if (gameRefused++ == 0) firstGameRefusal = "row " + (y - at.Y + 1) + " column " + (x - at.X + 1) + " (" + ZX.Entities.ZXEntity.MessageForCannotBuildInCurrentCell + ")";
+                        }
+                        BuildAnywhere.TestGameRules = false;
+                        if (ZX.EntityTemplates.Buildings.get_WallStone().CreateInstance() is Structure w) { w.Cell = new Point(x, y); w.AddToScene(); made.Add(w); }
+                    }
+                bool ours = oursRefused == 0, game = gameRefused == 0;
+                string gameWhy = "MaxBuildingsAdjacent " + ghost.get_Params()?.MaxBuildingsAdjacent + "; of 25 walls our rules refused " + oursRefused
+                                 + ", the game's " + gameRefused + ", the first at " + firstGameRefusal;
+                ghost.Dispose();
+                // A zombie next to the block (its far side), then demolish the block's corner wall.
+                Structure corner = (Structure)made[0];
+                ZX.Commands.Destroy destroy = corner.get_CCommandable()?.AvailableCommands?.OfType<ZX.Commands.Destroy>().FirstOrDefault();
+                Zombie z = ZX.EntityTemplates.Zombies.get_ZombieWeakA().CreateInstance() as Zombie;
+                if (z != null) { z.Cell = new Point(at.X - 1, at.Y + 1); z.AddToScene(); made.Add(z); }
+                bool near = corner.HasNearEnemies;
+                bool demolishOurs = destroy != null && destroy.IsEnabledFor(corner);
+                BuildAnywhere.TestGameRules = true;
+                bool demolishGame = destroy != null && destroy.IsEnabledFor(corner);
+                BuildAnywhere.TestGameRules = false;
+                Log.Info("Walls test: 5x5 stone walls at " + at + "; every wall may be built " + ours + " (the game's rules: " + game + "; " + gameWhy
+                         + "); zombie near the corner wall " + near + ", demolish enabled " + demolishOurs + " (the game's rules: " + demolishGame + ")");
+            }
+            finally
+            {
+                BuildAnywhere.TestGameRules = false;
+                foreach (DXVision.DXEntity e in made) if (!e.Disposed) e.Dispose();
+                if (!solo) Settlements.Swap(back);
+            }
         }
     }
 }

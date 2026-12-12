@@ -151,6 +151,35 @@ namespace TABMultiplayer.Settlements
             return _rooms;
         }
 
+        /// <summary>
+        /// Log aid: the cells around <paramref name="centre"/>, a row per y. R a free cell of stronghold <paramref name="room"/>,
+        /// x one of its cells with a map object, r another stronghold's cell, C corridor, # anything else; W a wall
+        /// (Structure), E another entity, lower case when the grid does not let a building stand there.
+        /// </summary>
+        internal static string CellMap(Point centre, int radius, int room)
+        {
+            RoomMap r = Rooms();
+            if (r == null) return "";
+            int n = r.Index.GetLength(0);
+            var sb = new System.Text.StringBuilder();
+            for (int y = centre.Y - radius; y <= centre.Y + radius; y++)
+            {
+                sb.Append(" | y").Append(y).Append(' ');
+                for (int x = centre.X - radius; x <= centre.X + radius; x++)
+                {
+                    if (x < 0 || y < 0 || x >= n || y >= n) { sb.Append(' '); continue; }
+                    var p = new Point(x, y);
+                    char c = r.Index[x, y] == room ? (r.Drawer.LayerObjects[x, y] == ZXMapLayerObjectType.None ? 'R' : 'X')
+                           : r.Index[x, y] >= 0 ? 'Q' : r.Corridors[x, y] ? 'C' : '#';
+                    var at = DXWorldGrid.EntitiesAtCell(x, y, uint.MaxValue);
+                    if (at.Count > 0) c = at.Any(e => e is ZX.Entities.Structure) ? 'W' : 'E';
+                    if (!DXWorldGrid.IsCellAvailable(p, (uint)ZXBlockMask.All)) c = char.ToLowerInvariant(c);
+                    sb.Append(c);
+                }
+            }
+            return "x from " + (centre.X - radius) + sb;
+        }
+
         /// <summary>The strongholds (room numbers, ascending) where settlement <paramref name="s"/> has a Command Center.</summary>
         internal static List<int> StrongholdsOf(int s)
         {

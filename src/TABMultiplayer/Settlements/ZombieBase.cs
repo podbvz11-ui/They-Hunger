@@ -102,11 +102,24 @@ namespace TABMultiplayer.Settlements
                     Fat = HungerRules.DayAt(f, 0.15f, FirstWaveDay + 4),
                     MoreMutants = HungerRules.DayAt(f, 0.25f, FirstWaveDay + 10),
                 };
+                // The stronger kinds not before day 15 (user 2026-12-12: "15일부터 등장"; kept when growth and the day-10
+                // boss came back that evening): one a day in their old order, so day 15 is no wall of zombies.
+                int calm = HungerRules.SpecialsFromDay;
+                s.Soldiers = Math.Max(s.Soldiers, calm);
+                s.Horde = Math.Max(s.Horde, calm + 1);
+                s.Strong = Math.Max(s.Strong, calm + 2);
+                s.Fat = Math.Max(s.Fat, calm);
+                s.Venom = Math.Max(s.Venom, calm + 3);
+                s.Elite = Math.Max(s.Elite, calm + 4);
+                s.RegularMutant = Math.Max(s.RegularMutant, calm + 5);
                 s.MoreMutants = Math.Max(s.MoreMutants, s.RegularMutant + 1);
-                // The first boss waves come without a giant (user 2026-12-11: it broke the gates too easily), at least the
-                // first two; the mutant after the giant.
-                s.BossGiant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.30f, s.FirstBoss), s.FirstBoss + 2 * s.BossEvery));
-                s.Mutant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.45f, s.FirstBoss), s.BossGiant + s.BossEvery));
+                // The first boss wave stays on day 10 (at F = 100; user 2026-12-12 evening: "10일 보스웨이브도 다시 추가";
+                // for a while it waited for day 20). The first two come without a giant (user 2026-12-11: it broke the
+                // gates too easily). Then the mutants, and the giants a boss later, both from then on (user 2026-12-12
+                // evening: "변이체 보스를 30일로 거대좀비를 40일로 ... 40일부터는 변이체와 거대좀비가 같이"; before: giants from 30 %
+                // of F, mutants from 45 %).
+                s.Mutant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.30f, s.FirstBoss), s.FirstBoss + 2 * s.BossEvery));
+                s.BossGiant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.40f, s.FirstBoss), s.Mutant + s.BossEvery));
                 s.RegularGiant = Math.Max(s.RegularGiant, s.RegularMutant + 1);
                 return s;
             }
@@ -124,9 +137,9 @@ namespace TABMultiplayer.Settlements
         ///    from 30 %, the specials growing to the final day (at F = 100: days 8, 10, 12, 15, 18, 20, 20, 25, 30; user
         ///    2026-12-11 evening: the middle of the game was too easy; 2026-12-12: the specials earlier and more of them);
         ///  - the boss wave: every F / 10 days (at least 5, the first never before day 10) with the countdown: a horde of
-        ///    elite and colonist zombies; a giant joins it from 30 % of F but never in the first two (user 2026-12-11: early
-        ///    giants broke the gates too easily), two giants and more each time, mutants from 45 % (at F = 100: bosses from
-        ///    day 10, giants 30, mutants 50); the boss parts end before the final day;
+        ///    elite and colonist zombies; mutants join it from 30 % of F but never in the first two (user 2026-12-11: early
+        ///    big ones broke the gates too easily), giants from 40 %, two and more each time, both from then on (at F = 100:
+        ///    bosses from day 10, mutants 30, giants 40); the boss parts end before the final day;
         ///  - number: the wave's parts grow evenly to MaxGrowth more by day F (the wave 4 × its first count), the bosses
         ///    by half their first count each time;
         ///  - life: HungerRules.ToughPerDay (WallLevels.ZombiePercent).
@@ -146,10 +159,17 @@ namespace TABMultiplayer.Settlements
             // The boss parts end before the final day: an event without an end counts as finished once it has come
             // (ZXLevelEvent.Finished), and the minimap's next-swarm day then showed the final day (user 2026-12-11).
             int BossTimes(int fromDay) => BossRepetitions(fromDay * Day, bossEvery * Day, f);
-            return new[]
+            // The regular wave: its first size until growth starts (HungerRules.GrowthFromDay), then growing to MaxGrowth
+            // more by the final day. While growth started after the first wave (day 15, 2026-12-12) these were two events
+            // of the same name (GameEnd and DevMode take the one still to come); from the first wave on it is one.
+            int calm = HungerRules.GrowthFromDay;
+            string[] regular = { "ZombieWeakA( 4 )", "ZombieWeakB( 3 )", "ZombieWeakC( 3 )", "ZombieWorkerA( 2 )", "ZombieWorkerB( 2 )" };
+            var waves = new List<Wave>();
+            if (calm > FirstWaveDay)
+                waves.Add(new Wave(RegularWave, FirstWaveDay * Day, every, 0f, 0f, Notice.Announced, regular) { Repetitions = (calm - FirstWaveDay) * Day / every });
+            waves.Add(new Wave(RegularWave, Math.Max(calm, FirstWaveDay) * Day, every, Grow(3f, Math.Max(calm, FirstWaveDay), every), 3f, Notice.Announced, regular));
+            return waves.Concat(new[]
             {
-                new Wave(RegularWave, FirstWaveDay * Day, every, Grow(3f, FirstWaveDay, every), 3f, Notice.Announced,
-                         "ZombieWeakA( 4 )", "ZombieWeakB( 3 )", "ZombieWeakC( 3 )", "ZombieWorkerA( 2 )", "ZombieWorkerB( 2 )"),
                 new Wave("Zombie wave: soldiers", soldiers * Day, every, Grow(3f, soldiers, every), 3f, Notice.Silent,
                          "ZombieMediumA( 2 )", "ZombieMediumB( 2 )", "ZombieDressedA( 2 )"),
                 new Wave("Zombie wave: strong", strong * Day, every, Grow(3f, strong, every), 3f, Notice.Silent, "ZombieStrongA( 1-2 )", "ZombieHarpy( 1-2 )"),
@@ -182,7 +202,7 @@ namespace TABMultiplayer.Settlements
                 new Wave(FinalWave, f * Day, 0, 0f, 0f, Notice.Final,
                          "ZombieGiant( 3 )", "ZombieMutant( 2 )", "ZombieDressedA( 25 )", "ZombieMediumB( 25 )", "ZombieStrongA( 12 )",
                          "ZombieHarpy( 12 )", "ZombieVenom( 8 )", "ZombieWeakA( 60 )") { Repetitions = 1 },
-            };
+            }).ToArray();
         }
 
         /// <summary>

@@ -138,6 +138,7 @@ namespace TABMultiplayer.UI
             "· 플레이어끼리는 영향을 주지 않습니다 (자원 주기, 공격 없음). 웨이브는 정착지마다 똑같이 옵니다." +
             "\n\n# " + (inGame ? "이번 게임 규칙 (방장이 정함)" : "방 규칙 (방장이 정함)") + "\n" +
             "· 최종 웨이브: " + final + "일\n" +
+            "· 웨이브 규모와 좀비 체력은 첫 웨이브(" + HungerRules.GrowthFromDay + "일)부터 늘어납니다. 강한 좀비 종류는 " + HungerRules.SpecialsFromDay + "일부터 섞입니다.\n" +
             "· 좀비 체력: " + (tough == 0 ? "게임 그대로" : WallLevels.ToughEveryDays + "일마다 오르고 오름폭도 점점 커집니다 (30일 " + HungerRules.ToughAt(30, tough, final) + "%, 최종일 " + HungerRules.ToughAt(final, tough, final) + "%)") + "\n" +
             "· 웨이브 규모: x" + (waves / 100f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + (HungerRules.EarlyText(final, tough, waves) == "" ? "" : "\n· " + HungerRules.EarlyText(final, tough, waves)) +
             "\n\n# 단축키\n" +
@@ -152,10 +153,11 @@ namespace TABMultiplayer.UI
                    "· 날이 갈수록 강한 좀비가 섞입니다: 군인·러너 " + d.Soldiers + "일, 좀비 무리 " + d.Horde + "일, 뚱보·하피 " + d.Strong + "일, 독 좀비 " + d.Venom
                    + "일, 정예 " + d.Elite + "일, 변이체(하루 한 번부터) " + d.RegularMutant + "일, 거대 좀비(하루 한 번부터) " + d.RegularGiant + "일부터.\n" +
                    "· 특수 좀비는 날이 갈수록 많아집니다: 뚱보 " + d.Fat + "일부터 웨이브마다 더, 변이체 " + d.MoreMutants + "일부터 하루 두 번 더, 거대 좀비는 최종일까지 하루 4마리로.\n" +
+                   "· " + HungerRules.SpecialsFromDay + "일 전에는 기본 웨이브만 옵니다 (규모는 " + HungerRules.GrowthFromDay + "일부터 늘어남).\n" +
                    "· 좀비 수는 최종일까지 늘어 처음의 약 4배가 됩니다. 중반에 붙는 무리는 더 빨리 늘어납니다.\n" +
                    "· 웨이브 좀비는 모두 뛰는 좀비만큼 빠르게 옵니다 (거대 좀비와 변이체 제외)." +
                    "\n\n# 보스 웨이브\n" +
-                   "· " + d.FirstBoss + "일부터 " + d.BossEvery + "일마다 (8시간 전부터 카운트다운). 정예와 일반 좀비 큰 무리, " + d.BossGiant + "일부터 거대 좀비 여럿, " + d.Mutant + "일부터 변이체도 옵니다.\n" +
+                   "· " + d.FirstBoss + "일부터 " + d.BossEvery + "일마다 (8시간 전부터 카운트다운). 정예와 일반 좀비 큰 무리, " + d.Mutant + "일부터 변이체, " + d.BossGiant + "일부터 거대 좀비 여럿도 함께 옵니다.\n" +
                    "· 올 때마다 더 커집니다." +
                    "\n\n# 최종 웨이브\n" +
                    "· " + final + "일, 12시간 전 카운트다운. 거대 좀비 3, 변이체 2와 큰 무리.\n" +
@@ -169,7 +171,8 @@ namespace TABMultiplayer.UI
 
         private static string EconomyText() =>
             "# 시작 자원\n" +
-            "· 본부를 지으면 금 300, 돌 20, 인구·일꾼 50, 식량 80, 금을 뺀 자원 저장 한도 300으로 시작하고, 본부 옆에 레인저 6명이 옵니다." +
+            "· 본부를 지으면 금 300, 돌 20, 인구·일꾼 50, 식량 80, 금을 뺀 자원 저장 한도 300으로 시작하고, 본부 옆에 베테랑 레인저 " + StartKit.Rangers + "명이 옵니다.\n" +
+            "· 명당 입구에 돌벽이 자동으로 세워집니다 (최소 " + StartKit.EntranceWalls + "개, 입구가 넓으면 다 막힐 만큼 더). 드나들려면 벽 일부를 허물고 성문을 지으세요." +
             "\n\n# 자원\n" +
             "· 나무, 돌, 철 칸 한 칸이 보통 게임의 4칸만큼 생산합니다. 금광은 없습니다.\n" +
             "· 방설정의 자원 배율이 x1보다 낮으면 자원 수입(금, 나무, 돌, 철, 석유)만 줄어듭니다. 식량, 에너지, 일꾼, 저장량은 그대로입니다.\n" +

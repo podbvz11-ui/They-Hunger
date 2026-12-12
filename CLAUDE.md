@@ -16,7 +16,7 @@
   바꾼 것은 동작에 영향을 주는 이름뿐이다: DLL `TheyHunger.dll`, 모드 폴더 `Mods\TheyHunger`, ini `TheyHunger.ini`,
   로그 `TheyHunger.log`, 문서 폴더 `Documents\My Games\They Are Billions\TheyHunger`, 모드 Id `theyhunger`,
   Harmony Id `theyhunger.mod`, 스팀 로비 표식 `theyhunger`, LAN 표식 `THGR!`, 자동 업데이트 주소(우리 저장소 릴리스, 자산 `TheyHunger.zip`).
-- 원작의 인게임 피드백(원작자 디스코드 웹훅)은 제거했다(`Net/Feedback.cs`). 우리 웹훅이 생기기 전까지 꺼 둔다.
+- 원작의 인게임 피드백(원작자 디스코드 웹훅, `Net/Feedback.cs`와 멀티플레이 창의 "의견 보내기")은 통째로 지웠다. 피드백은 받지 않는다(사용자 2026-12-12: 플레이어 의견은 사용자가 따로 확인). 원작을 병합할 때 되살리지 않는다.
 - `changelog-decisions.md`와 `docs/`의 대부분은 **원작자의 기록**이다(영어/네덜란드어 원문 인용 포함). 참고 자료로만 쓴다.
   우리 할 일은 [to-do.md](to-do.md), 우리 결정은 to-do.md 아래 "결정 기록"에 적는다.
 
