@@ -9,9 +9,9 @@ using ZX.Entities;
 namespace TABMultiplayer.Settlements
 {
     /// <summary>
-    /// What a They Hunger settlement starts with once its Command Center stands (user 2026-12-11): 300 gold, a Command
-    /// Center that gives 50 colonists and workers, 80 food and 300 storage of every resource but gold (gold has no
-    /// limit), and 6 rangers next to it.
+    /// What a They Hunger settlement starts with once its Command Center stands (user 2026-12-11): 300 gold, 20 stone
+    /// (user 2026-12-12), a Command Center that gives 50 colonists and workers, 80 food and 300 storage of every resource
+    /// but gold (gold has no limit), and 6 rangers next to it.
     ///
     /// The stock and the rangers come with the founding order (Founding.Apply: frame start, every PC, the settlement's
     /// context, seeded IDs). The Command Center's numbers are added where the game sums every building's supply
@@ -20,13 +20,13 @@ namespace TABMultiplayer.Settlements
     /// </summary>
     internal static class StartKit
     {
-        public const int Gold = 300, Colonists = 50, Workers = 50, Food = 80, Storage = 300, Rangers = 6;
+        public const int Gold = 300, Stone = 20, Colonists = 50, Workers = 50, Food = 80, Storage = 300, Rangers = 6;
 
         /// <summary>Founding.Apply, inside the settlement's context and the seeded scope, right after the Command Center.</summary>
         public static void Give(CommandCenter cc, int s)
         {
             ZXLevelState st = ZXLevelState.get_Current();
-            if (st != null) st.Gold = Gold;
+            if (st != null) { st.Gold = Gold; st.Stone += Stone; } // stone: user 2026-12-12 ("처음 자원에 석재 20개도 추가")
             var made = new List<string>();
             DXEntityTemplate ranger = EntityTemplates.Units.get_Ranger();
             foreach (Point p in FreeCellsAround(cc).Take(Rangers))
@@ -36,7 +36,7 @@ namespace TABMultiplayer.Settlements
                 u.AddToScene();
                 made.Add("#" + u.ID + " " + p);
             }
-            Log.Info("StartKit: settlement " + s + " gets " + Gold + " gold and " + made.Count + " rangers (" + string.Join(", ", made) + ")");
+            Log.Info("StartKit: settlement " + s + " gets " + Gold + " gold, " + Stone + " stone (now " + (st?.Stone ?? 0) + ") and " + made.Count + " rangers (" + string.Join(", ", made) + ")");
         }
 
         /// <summary>Free walkable cells around the Command Center, nearest rings first, one cell apart, in a fixed order.</summary>
