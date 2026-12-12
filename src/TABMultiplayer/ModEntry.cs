@@ -65,11 +65,13 @@ namespace TABMultiplayer
             ResolvePaths(mod.ModPath);
             Instance.Claim();
             Log.Init(DataPath);
+            bool upstream = UpstreamConflict.Detect(); // the original TAB Multiplayer enabled too: patch nothing but the menu line
             ExitWatchdog.Install();
-            Determinism.OwnPhysics.Load(DataPath); // before the game loads its own physics library
+            if (!upstream) Determinism.OwnPhysics.Load(DataPath); // before the game loads its own physics library
             AppDomain.CurrentDomain.FirstChanceException += (s, e) => { if (e.Exception is AccessViolationException) Log.Error("Access violation (first chance): " + e.Exception.Message + " at " + Environment.StackTrace); };
             // Test scripts map "instance N" to its process through this file (the Steam-started process is not the first one).
             try { System.IO.File.WriteAllText(System.IO.Path.Combine(DataPath, "instance" + Instance.FileSuffix + ".pid"), System.Diagnostics.Process.GetCurrentProcess().Id.ToString()); } catch { }
+            QuitTrigger.Start(); // test scripts end the window with quit[.iN].trigger rather than killing it
             try
             {
                 Log.Info("They Hunger " + BuildInfo.Describe() + " loaded (instance " + Instance.Id + ").");
@@ -90,6 +92,12 @@ namespace TABMultiplayer
                 if (IsWorkshopCopy) Log.Info("Updater: off for a Steam Workshop copy (Steam updates it)");
                 else if (Updater.CheckAndUpdate(mod.ModPath, config.AutoUpdate)) return; // a newer build was installed; the game restarts
                 Log.Info("Mod version: " + BuildInfo.Display());
+                if (upstream)
+                {
+                    UI.MenuVersion.PatchAlone(Harmony);
+                    Log.Info("UpstreamConflict: only the main-menu line is patched");
+                    return;
+                }
                 Determinism.SaveRestorer.UseTestFolder = config.TestSaveFolder; // fixed for the whole process
                 if (config.TestSaveFolder) Log.Info("TestSaveFolder: saves go to " + Determinism.SaveRestorer.InstanceSavesFolder);
                 CampaignGuard.Run(config); // save inventory, snapshot and recovery of lost single-player saves (2026-12-05), before any save is listed

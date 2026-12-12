@@ -4,5 +4,6 @@
   "Version": "0.1.0",
   "Description": "They Hunger: build walls and survive together. A co-op survival mode for They Are Billions, based on TAB Multiplayer by patatties. Steam invites, LAN or IP. Opens with the They Hunger button in the main menu.",
   "RequiredModLoaderVersion": "1.1.9",
+  "ConflictsWith": [ "nl.tabmultiplayer" ],
   "ShowInCustomLevels": false
 }

@@ -60,6 +60,41 @@ function Download([string]$url, [string]$to) {
     catch { Fail "Could not download $url ($($_.Exception.Message)). Check your internet connection and try again." }
 }
 
+# The original TAB Multiplayer (patatties), which They Hunger is a fork of: both patch the same game code, so only one
+# may be on. Switched in the mod loader's own settings (the same list as its MODS menu), the files stay.
+$UpstreamId = "nl.tabmultiplayer"
+
+function Find-Upstream([string]$modsDir) {
+    if (-not (Test-Path $modsDir)) { return $null }
+    foreach ($info in Get-ChildItem $modsDir -Directory | ForEach-Object { Join-Path $_.FullName "ModInfos.json" } | Where-Object { Test-Path $_ }) {
+        if ((Get-Content $info -Raw) -match ('"Id"\s*:\s*"' + [regex]::Escape($UpstreamId) + '"')) { return (Split-Path $info -Parent) }
+    }
+    return $null
+}
+
+# Adds (or with -Enable removes) the original in Mods\ModLoaderConfig.json's GloballyDisabledMods. Returns $true when changed.
+function Set-UpstreamOff([string]$modsDir, [switch]$Enable) {
+    $file = Join-Path $modsDir "ModLoaderConfig.json"
+    if (Test-Path $file) { $cfg = Get-Content $file -Raw | ConvertFrom-Json }
+    elseif ($Enable) { return $false }
+    else { $cfg = New-Object PSObject }
+    $list = @()
+    if ($cfg.PSObject.Properties["GloballyDisabledMods"]) { $list = @($cfg.GloballyDisabledMods | Where-Object { $_ }) }
+    $has = $list -contains $UpstreamId
+    if ($Enable.IsPresent -eq $has) {
+        # A one-item or empty list must stay a JSON array (Windows PowerShell writes a lone string or null otherwise).
+        $new = New-Object 'System.Collections.Generic.List[string]'
+        foreach ($id in $list) { if ($id -ne $UpstreamId) { $new.Add($id) } }
+        if (-not $Enable) { $new.Add($UpstreamId) }
+        $array = $new.ToArray()
+        if ($cfg.PSObject.Properties["GloballyDisabledMods"]) { $cfg.GloballyDisabledMods = $array }
+        else { $cfg | Add-Member -NotePropertyName GloballyDisabledMods -NotePropertyValue $array }
+        [IO.File]::WriteAllText($file, ($cfg | ConvertTo-Json -Depth 5))
+        return $true
+    }
+    return $false
+}
+
 Say ""
 Say "=== They Hunger installer ===" "Cyan"
 
@@ -89,6 +124,7 @@ try {
             Say "No TheyAreBillions.original.exe found. To restore the game: Steam > right-click They Are Billions > Properties > Installed Files > Verify integrity of game files." "Yellow"
         }
         if (Test-Path $modDir) { Remove-Item $modDir -Recurse -Force; Say "Removed Mods\TheyHunger." "Green" }
+        if ((Find-Upstream $mods) -and (Set-UpstreamOff $mods -Enable)) { Say "The original TAB Multiplayer mod is switched on again." "Green" }
         Say "Done. They Are Billions starts normally again." "Green"
         return
     }
@@ -141,6 +177,15 @@ try {
         New-Item -ItemType Directory -Force $modDir | Out-Null
         foreach ($f in $files) { Copy-Item $f.FullName (Join-Path $modDir $f.Name) -Force }
         Say "They Hunger installed (build $build, $($release.tag_name))." "Green"
+
+        # ---- 4. the original TAB Multiplayer: off while They Hunger is installed ----
+        $upstream = Find-Upstream $mods
+        if ($upstream) {
+            Say ""
+            if (Set-UpstreamOff $mods) { Say "The original TAB Multiplayer mod ($upstream) is switched off: it cannot run together with They Hunger." "Yellow" }
+            else { Say "The original TAB Multiplayer mod ($upstream) is already switched off." }
+            Say "  To play it again: MODS in the main menu, switch They Hunger off and TAB Multiplayer on, restart the game."
+        }
     }
     finally {
         Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
@@ -153,7 +198,7 @@ catch [UnauthorizedAccessException] {
 Say ""
 Say "All done!" "Green"
 Say "  1. Start They Are Billions from Steam as usual."
-Say "  2. In the main menu choose Multiplayer: host a game, or find one (LAN, Steam friends, or an IP address)."
+Say "  2. In the main menu choose THEY HUNGER: play alone, host a game, or find one (LAN, Steam friends, or an IP address)."
 Say "  3. If Windows asks whether to allow the game through the firewall, allow it (needed for LAN/IP games)."
 Say "The mod keeps itself up to date at every game start. To remove everything:"
 Say "  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/podbvz11-ui/They-Hunger/main/install.ps1))) -Uninstall"

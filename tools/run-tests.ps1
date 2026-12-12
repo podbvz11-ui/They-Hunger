@@ -197,82 +197,16 @@ public struct RECT { public int L, T, R, B; }
 }
 
 # Native Windows dialogs of the game processes (#32770), e.g. the mod loader's "the game did not exit
-# normally, disable all mods?" prompt, which waits for an answer before the game even starts.
-Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-using System.Text;
-namespace TabMp {
-public static class Dialogs {
-    delegate bool EnumProc(IntPtr h, IntPtr l);
-    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
-    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr l);
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-    static string Cls(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
-    static string Txt(IntPtr h) { var s = new StringBuilder(2048); GetWindowText(h, s, 2048); return s.ToString(); }
-
-    /// Returns "title | text" of every visible dialog owned by one of the pids. When the text matches
-    /// mustContain and a button is labelled like one of answers, that button is clicked ("CLICKED x: ...").
-    public static string[] Handle(int[] pids, string mustContain, string[] answers) {
-        var result = new List<string>();
-        var wanted = new HashSet<uint>();
-        foreach (int p in pids) wanted.Add((uint)p);
-        EnumWindows((h, l) => {
-            uint pid; GetWindowThreadProcessId(h, out pid);
-            if (!wanted.Contains(pid) || !IsWindowVisible(h) || Cls(h) != "#32770") return true;
-            var text = new StringBuilder();
-            var buttons = new List<KeyValuePair<IntPtr, string>>();
-            EnumChildWindows(h, (c, l2) => {
-                string t = Txt(c);
-                if (Cls(c) == "Button") buttons.Add(new KeyValuePair<IntPtr, string>(c, t.Replace("&", "").Trim()));
-                else if (t.Length > 0) text.Append(t).Append(' ');
-                return true;
-            }, IntPtr.Zero);
-            string all = Txt(h) + " | " + text.ToString().Trim();
-            string clicked = null;
-            if (all.IndexOf(mustContain, StringComparison.OrdinalIgnoreCase) >= 0)
-                foreach (var b in buttons)
-                    foreach (string a in answers)
-                        if (clicked == null && string.Equals(b.Value, a, StringComparison.OrdinalIgnoreCase)) {
-                            PostMessage(b.Key, 0x00F5, IntPtr.Zero, IntPtr.Zero); // BM_CLICK
-                            clicked = b.Value;
-                        }
-            result.Add(clicked != null ? "CLICKED " + clicked + ": " + all : all);
-            return true;
-        }, IntPtr.Zero);
-        return result.ToArray();
-    }
-}
-}
-'@
-$script:seenDialogs = @{}
-
-# The mod loader asks to disable all mods when the previous game did not exit normally (it sets
-# LastGameExitedNormally = false while a game runs, so a second instance would always ask). Answer it
-# ourselves: never disable the mods. Any other dialog is reported once as an ERROR.
+# normally, disable all mods?" prompt, which waits for an answer before the game even starts: answered by
+# dialog-guard.ps1 (No there: the mods stay on). The loader's own prompts are notes; any other dialog is an ERROR.
+. (Join-Path $PSScriptRoot "dialog-guard.ps1")
 function Watch-Dialogs {
-    $pids = [int[]]@(Get-GameProcesses | ForEach-Object { $_.Id })
-    if ($pids.Count -eq 0) { return }
-    foreach ($d in [TabMp.Dialogs]::Handle($pids, "mod", [string[]]@("No", "Nee"))) {
-        if ($d.StartsWith("CLICKED")) { Write-Note "DIALOG answered: $d"; continue }
-        if (-not $script:seenDialogs.ContainsKey($d)) { $script:seenDialogs[$d] = $true; Write-Note "ERROR dialog open: $d" }
+    foreach ($d in Invoke-DialogGuard) {
+        if ($d -match "normally|异常|conflict|冲突") { Write-Note "DIALOG $d" } else { Write-Note "ERROR dialog $d" }
     }
 }
 
-function Clear-CrashFlag {
-    $loaderConfig = Join-Path $GameDir "Mods\ModLoaderConfig.json"
-    if (-not (Test-Path $loaderConfig)) { return }
-    $json = Get-Content $loaderConfig -Raw
-    if ($json -match '"LastGameExitedNormally"\s*:\s*false') {
-        [IO.File]::WriteAllText($loaderConfig, ($json -replace '("LastGameExitedNormally"\s*:\s*)false', '${1}true'))
-    }
-}
-
+function Clear-CrashFlag { Clear-LoaderCrashFlag $GameDir }
 # Progress notes also go to a log file, so a monitor can follow the run live.
 $progressLog = Join-Path $mod "run-tests.progress.log"
 function Write-Note([string]$msg) {
@@ -434,9 +368,7 @@ for ($i = 1; $i -le $Runs; $i++) {
     while ((Get-GameProcesses).Count -gt 0) {
         if ((Get-Date) -gt $deadline) {
             Write-Note "TIMEOUT batch $i did not finish within $RunTimeoutSec s; closing the windows"
-            foreach ($p in Get-GameProcesses) { $p.CloseMainWindow() | Out-Null }
-            Start-Sleep -Seconds 30
-            foreach ($p in Get-GameProcesses) { $p.Kill() }
+            Stop-TestGames $GameDir -TimeoutSec 30 # quit trigger (a normal exit), killed only when stuck
             break
         }
         Start-Sleep -Seconds 1
@@ -551,5 +483,7 @@ finally {
     if (Test-Path $gameConfigBackup) { Copy-Item $gameConfigBackup $gameConfig -Force; Remove-Item $gameConfigBackup }
     foreach ($s in $saveBackups) { Copy-Item $s.Backup $s.File -Force; Remove-Item $s.Backup }
     Get-ChildItem $mod -Filter "ModeSequence*.state" -ErrorAction SilentlyContinue | Remove-Item
+    # The games were ended by killing them: without this the player's next start asks to disable every mod.
+    Clear-CrashFlag
     Write-Host "ini and save restored"
 }

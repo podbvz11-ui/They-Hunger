@@ -25,7 +25,15 @@ namespace TABMultiplayer.UI
         private static DXTextObject _text;
 
         internal static string Text() =>
-            "They Hunger " + MultiplayerMenu.BuildText(BuildInfo.Release is string r ? r : "dev build " + BuildInfo.Id);
+            UpstreamConflict.Active ? UpstreamConflict.MenuText
+                : "They Hunger " + MultiplayerMenu.BuildText(BuildInfo.Release is string r ? r : "dev build " + BuildInfo.Id);
+
+        /// <summary>Only this line's patches: the run where the original TAB Multiplayer is enabled too (UpstreamConflict).</summary>
+        internal static void PatchAlone(Harmony harmony)
+        {
+            harmony.CreateClassProcessor(typeof(OnLoadPatch)).Patch();
+            harmony.CreateClassProcessor(typeof(ShowScenePatch)).Patch();
+        }
 
         [HarmonyPatch(typeof(ZXSystem_StartScreen), nameof(ZXSystem_StartScreen.OnLoad))]
         private static class OnLoadPatch
@@ -91,7 +99,7 @@ namespace TABMultiplayer.UI
                 Text = text,
                 Clip = false,
                 MouseClickInteractionEnabled = false,
-                ColorHue = Color.LightGray,
+                ColorHue = UpstreamConflict.Active ? Color.FromArgb(255, 120, 90) : Color.LightGray,
             };
             float w;
             try { w = t.ComputeWidth(); } catch { w = 0f; }
@@ -103,7 +111,10 @@ namespace TABMultiplayer.UI
             t.Z = clip.Children.Select(c => c.Z).DefaultIfEmpty(0).Max() + 1;
 
             // Candidates in order of preference (clip coordinates).
-            var candidates = new List<(string Name, PointF P)> { ("bottom-left corner", new PointF(u * 8f, H - th - u * 6f)) };
+            var candidates = new List<(string Name, PointF P)>();
+            // The long "original TAB Multiplayer is on" notice: top centre, where nothing of the menu is.
+            if (UpstreamConflict.Active) candidates.Add(("top centre", new PointF((W - tw) / 2f, u * 12f)));
+            candidates.Add(("bottom-left corner", new PointF(u * 8f, H - th - u * 6f)));
             if (version != null)
             {
                 RectangleF a = InClip(clip, version);
