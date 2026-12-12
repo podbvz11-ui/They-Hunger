@@ -149,7 +149,8 @@ namespace TABMultiplayer.Settlements
                 bool hunger = Founding.Enabled;
                 if (!Settlements.Active && !hunger) return;
                 int n = Settlements.Active ? Math.Max(1, Standing().Count) : 1;
-                int pct = hunger ? HungerRules.WavePercent : 100; // They Hunger: the lobby's wave size (user 2026-12-11)
+                // They Hunger: the lobby's wave size (user 2026-12-11), its part above x1 growing over the early days (2026-12-12)
+                int pct = hunger ? HungerRules.WaveAt(ZXLevelState.get_Current()?.ColonyDays ?? 0, HungerRules.WavePercent, HungerRules.FinalDay) : 100;
                 if (n == 1 && pct == 100) return;
                 int before = request.Count;
                 request.Count = (int)Math.Max(1, ((long)before * n * pct + 50) / 100);

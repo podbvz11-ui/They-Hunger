@@ -38,6 +38,11 @@ namespace TABMultiplayer.Settlements
             WavePercent = Clean(waves, WaveChoices, DefaultWaves);
             Log.Info("HungerRules: " + Text(FinalDay, ToughPerDay, WavePercent) + "; toughness day 10 " + ToughAt(10, ToughPerDay, FinalDay) + "%, day 30 "
                      + ToughAt(30, ToughPerDay, FinalDay) + "%, day 50 " + ToughAt(50, ToughPerDay, FinalDay) + "%, final day " + ToughAt(FinalDay, ToughPerDay, FinalDay) + "%");
+            int ramp = RampDays(FinalDay);
+            Log.Info("HungerRules: early days over " + ramp + " days: waves "
+                     + string.Join(", ", new[] { 0, 4, 8, ramp - 1, ramp }.Select(d => "day " + d + " " + WaveAt(d, WavePercent, FinalDay) + "%"))
+                     + "; toughness " + string.Join(", ", new[] { 4, 8, ramp - 1, ramp }.Select(d => "day " + d + " " + ToughNow(d, ToughPerDay, FinalDay) + "% (full " + ToughAt(d, ToughPerDay, FinalDay) + "%)"))
+                     + "; walls start at level " + WallStartLevel(WavePercent));
         }
 
         public static void FromSession() => Configure(Net.Session.FinalDay, Net.Session.ToughPerDay, Net.Session.WavePercent);
@@ -77,6 +82,57 @@ namespace TABMultiplayer.Settlements
             // sum over i = 1..n of e + 2e (i - 1) / f  =  e n + e n (n - 1) / f
             long sum100 = e * n * f + e * n * (n - 1); // × f
             return (int)Math.Min(int.MaxValue, 100 + (tough * sum100 + f / 2) / f);
+        }
+
+        // ---------------- the early days (user 2026-12-12: "최고난이도 방설정 기준으로 초반에 버티지 못하고 입구가 너무 빨리 뚫려") ----------------
+
+        /// <summary>The share of the final day over which the hard part of the lobby's choices comes in.</summary>
+        public const int RampSharePercent = 25;
+
+        /// <summary>
+        /// Days until a hard choice is at full strength: a quarter of the game (50 days: 13, 100: 25). What lies above the
+        /// default (wave size above x1, toughness above +3) grows from nothing on day 0 to all of it on this day; the
+        /// default and the easier choices are not touched, so only the hard rooms get an easier start, and the rest of
+        /// their game is as hard as before.
+        /// </summary>
+        public static int RampDays(int finalDay) => Math.Max(1, (Math.Max(1, finalDay) * RampSharePercent + 50) / 100);
+
+        /// <summary>The wave size on that day, in percent. Integer arithmetic: the same on every PC.</summary>
+        public static int WaveAt(int day, int waves, int finalDay)
+        {
+            int ramp = RampDays(finalDay);
+            if (waves <= DefaultWaves || day >= ramp) return waves;
+            return DefaultWaves + (waves - DefaultWaves) * Math.Max(0, day) / ramp;
+        }
+
+        /// <summary>Zombie toughness on that day with the early days' ramp (see <see cref="WaveAt"/>), in percent.</summary>
+        public static int ToughNow(int day, int tough, int finalDay)
+        {
+            int full = ToughAt(day, tough, finalDay);
+            int ramp = RampDays(finalDay);
+            if (tough <= DefaultTough || day >= ramp) return full;
+            int easy = ToughAt(day, DefaultTough, finalDay);
+            return easy + (int)((long)(full - easy) * Math.Max(0, day) / ramp);
+        }
+
+        /// <summary>
+        /// The walls' level at the start (user 2026-12-12, with the ramp): a bigger wave size starts the walls stronger, as
+        /// if strengthened for free: x1.5 and x2 at level 2 (140 %), x3 and more at level 3 (180 %).
+        /// </summary>
+        public static int WallStartLevel(int waves) => waves >= 300 ? 3 : waves >= 150 ? 2 : 1;
+
+        /// <summary>For the rules window and the lobby: the early days and the walls of a hard room ("" in an easy one).</summary>
+        public static string EarlyText(int finalDay, int tough, int waves)
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            string X(int pct) => "x" + (pct / 100f).ToString("0.##", CultureInfo.InvariantCulture);
+            if (waves > DefaultWaves || tough > DefaultTough)
+                parts.Add("초반 적응: " + (waves > DefaultWaves && tough > DefaultTough ? "웨이브 규모와 좀비 체력" : waves > DefaultWaves ? "웨이브 규모" : "좀비 체력") + "에서 기본보다 높은 부분"
+                          + "은 " + RampDays(finalDay) + "일에 걸쳐 서서히 오릅니다"
+                          + (waves > DefaultWaves ? " (웨이브 규모 " + ZombieBase.FirstWaveDay + "일 " + X(WaveAt(ZombieBase.FirstWaveDay, waves, finalDay)) + ", " + RampDays(finalDay) + "일부터 " + X(waves) + ")" : "") + ".");
+            int wall = WallStartLevel(waves);
+            if (wall > 1) parts.Add("벽이 " + wall + "단계로 시작합니다 (벽·성문 내구도와 수리 속도 " + WallLevels.Percent(wall) + "%).");
+            return string.Join("\n· ", parts);
         }
 
         /// <summary>A day at a share of the game: never before the first waves' day.</summary>

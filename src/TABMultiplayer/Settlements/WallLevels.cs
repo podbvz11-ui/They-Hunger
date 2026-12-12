@@ -17,7 +17,7 @@ namespace TABMultiplayer.Settlements
     /// <summary>
     /// They Hunger's wall strength, zombie toughness and repair rules (user 2026-12-11), only in a They Hunger game:
     ///
-    ///  - Wall strengthening: every settlement has one wall level (from 1, no limit), raised on its Command Center
+    ///  - Wall strengthening: every settlement has one wall level (from 1, or HungerRules.WallStartLevel in a room with big waves; no limit), raised on its Command Center
     ///    ("벽 강화"). Level L makes its walls and gates (wooden and stone) take damage / (1 + <see cref="WallStep"/> × (L − 1)),
     ///    the same as that much more life without touching the shared parameter objects (a save keeps nothing extra
     ///    but the level), and repairs them that much faster. L → L + 1 costs <see cref="WallCost"/> × L.
@@ -43,17 +43,24 @@ namespace TABMultiplayer.Settlements
 
         private static readonly Dictionary<int, int> Levels = new Dictionary<int, int>();
         private static readonly object Gate = new object();
-        /// <summary>Read on many threads (damage): replaced whole, never changed in place. Index = settlement.</summary>
-        private static volatile int[] _percent = new int[0];
+        /// <summary>Read on many threads (damage): replaced whole, never changed in place. Index = settlement, 0 = never strengthened.</summary>
+        private static volatile int[] _levels = new int[0];
 
         public static void Clear()
         {
             lock (Gate) { Levels.Clear(); Publish(); }
         }
 
+        /// <summary>
+        /// The level every settlement's walls start at (HungerRules.WallStartLevel: a bigger wave size starts higher). Only
+        /// in a They Hunger game; the lobby's values are the same on every PC from the game start.
+        /// </summary>
+        public static int StartLevel => Founding.Enabled ? HungerRules.WallStartLevel(HungerRules.WavePercent) : 1;
+
+        /// <summary>The settlement's level: what it bought, at least the start level (an older save below it is raised).</summary>
         public static int LevelOf(int settlement)
         {
-            lock (Gate) return Levels.TryGetValue(settlement, out int l) ? l : 1;
+            lock (Gate) return Math.Max(StartLevel, Levels.TryGetValue(settlement, out int l) ? l : 1);
         }
 
         public static int Percent(int level) => (int)Math.Min(int.MaxValue, Math.Round(100 * (1 + WallStep * (Math.Max(1, level) - 1))));
@@ -62,8 +69,8 @@ namespace TABMultiplayer.Settlements
         {
             int max = Levels.Count == 0 ? 0 : Levels.Keys.Max();
             var p = new int[max + 1];
-            for (int s = 0; s <= max; s++) p[s] = Levels.TryGetValue(s, out int l) ? Percent(l) : 100;
-            _percent = p;
+            for (int s = 0; s <= max; s++) p[s] = Levels.TryGetValue(s, out int l) ? l : 0;
+            _levels = p;
         }
 
         /// <summary>A wall (wooden or stone) or a gate (wooden or stone) that players build.</summary>
@@ -76,15 +83,16 @@ namespace TABMultiplayer.Settlements
         {
             if (!IsWall(e)) return 100;
             int s = OwnerOf(e);
-            int[] p = _percent;
-            return s > 0 && s < p.Length ? p[s] : 100;
+            if (s <= 0) return 100;
+            int[] p = _levels;
+            return Percent(Math.Max(StartLevel, s < p.Length ? p[s] : 1));
         }
 
         /// <summary>Every zombie's toughness in percent (100 before day <see cref="ToughEveryDays"/>).</summary>
         public static int ZombiePercent()
         {
             int day = ZXLevelState.get_Current()?.ColonyDays ?? 0;
-            return HungerRules.ToughAt(day, ToughPerDay, HungerRules.FinalDay);
+            return HungerRules.ToughNow(day, ToughPerDay, HungerRules.FinalDay); // the hard part comes in over the early days (2026-12-12)
         }
 
         public static ZXResourcesCost Cost(int level) => new ZXResourcesCost
