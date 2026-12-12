@@ -766,6 +766,15 @@ namespace TABMultiplayer.Settlements
                     Log.Info("UnitCards test: the Command Center's button " + (b == null ? "MISSING (key " + _shownKey + ")" : "\"" + b.Text + "\", count " + b.Count + ", next draw " + DrawCost(draws).Gold + " gold"));
                     _testStep = 7;
                     break;
+                case 7: // a house (ResourceBoost: its panel shows the gold it really brings in)
+                    if (t < _testAt + 60) break;
+                    Dwelling house = DXGame.Current.EntitiesOfType<Dwelling>().Where(h => !h.Disposed && !h.IsBeingBuilt && (!Settlements.Active || Settlements.OwnerOf(h) == s)).OrderBy(h => h.ID).FirstOrDefault();
+                    CSelectable.UnSelectAll();
+                    if (house?.get_CSelectable() != null) house.get_CSelectable().Selected = true;
+                    Log.Info("ResourceBoost test: selected house #" + (house?.ID ?? 0) + ", gold " + (house?.TotalGoldSupply ?? 0) + " (template " + (house?.get_Params()?.GoldGen ?? 0)
+                             + ", factor " + ResourceBoost.Label(ResourceBoost.Factor) + ")");
+                    _testStep = 8;
+                    break;
                 default: return;
             }
             if (_testStep != was) _testAt = t;
