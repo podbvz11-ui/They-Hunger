@@ -115,6 +115,8 @@ namespace TABMultiplayer.Settlements
             int end = _testEndHour >= 0 ? _testEndHour : EndHour;
             int zombie = WallLevels.ZombiePercent() - 100;
             string tough = "좀비 체력 +" + zombie + "%";
+            int attack = WallLevels.ZombieAttackBonus();
+            if (attack > 0) tough += "   ·   좀비 공격력 +" + attack + "%";
             // The early days of a room with big waves (HungerRules.WaveAt): today's wave size, until it is the room's.
             int wavesNow = HungerRules.WaveAt(st.ColonyDays, HungerRules.WavePercent, HungerRules.FinalDay);
             if (wavesNow != HungerRules.WavePercent)

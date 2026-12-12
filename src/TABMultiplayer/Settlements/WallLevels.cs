@@ -24,8 +24,10 @@ namespace TABMultiplayer.Settlements
     ///  - Zombie toughness: every <see cref="ToughEveryDays"/> days every zombie gets a step harder (damage divided by
     ///    HungerRules.ToughAt, the steps growing towards the final day): zombies get both more (the waves' growth) and
     ///    harder (this) with the days.
+    ///  - Zombie attack (user 2026-12-13): +1 % every 12 hours from day 15 (HungerRules.ZombieAttackAt). The entrance
+    ///    holds only so many attackers, so bigger waves alone could not break strengthened walls kept repaired.
     ///  - Repairs with zombies near: the game refuses to start a repair with enemies within 4 cells
-    ///    (Structure.HasNearEnemies), so a wall under steady attack can never be mended and falls at last.
+    ///    (Structure.HasNearEnemies); here they start anyway (RepairNearEnemiesPatch).
     ///
     /// Simulation: the level changes only by a lockstep order (the building level order on a Command Center); the
     /// factors read only simulation state (the level, the game day), the same on every PC at the same tick.
@@ -49,6 +51,8 @@ namespace TABMultiplayer.Settlements
         public static void Clear()
         {
             lock (Gate) { Levels.Clear(); Publish(); }
+            TestZombieAttack = -1;
+            TestZombieLogs = 0;
         }
 
         /// <summary>
@@ -139,6 +143,65 @@ namespace TABMultiplayer.Settlements
 
         // ---------------- the rules ----------------
 
+        // ---------------- zombie attack (user 2026-12-13) ----------------
+
+        /// <summary>Test: the zombies' extra attack in percent in place of the day's (-1: the day's). Every PC, logic tick.</summary>
+        internal static int TestZombieAttack = -1;
+        /// <summary>Test: this many zombie blows are still logged (with what the target really lost: AppliedPatch).</summary>
+        internal static int TestZombieLogs;
+        /// <summary>Test: the target of the blow being logged (the damage it really takes is logged too).</summary>
+        [ThreadStatic] internal static ulong _testBlowTarget;
+
+        /// <summary>The zombies' extra attack now, in percent (HungerRules.ZombieAttackAt: +1 % every 12 hours from day 15).</summary>
+        public static int ZombieAttackBonus()
+        {
+            if (!Founding.Enabled) return 0;
+            if (TestZombieAttack >= 0) return TestZombieAttack;
+            return HungerRules.ZombieAttackAt(ZXLevelState.get_Current()?.ColonyHours ?? 0);
+        }
+
+        /// <summary>
+        /// A zombie's blow (melee, spit, explosion: everything goes through PerformAttackEffectOnTarget) carries the day's
+        /// extra attack. Damage is a whole number and a weak zombie's is small, so the fraction is rounded up by chance: a
+        /// hash of the attacker, the target and the tick (the same on every PC), so +1 % gives +1 % on average.
+        /// </summary>
+        [HarmonyPatch(typeof(ZXCommand), nameof(ZXCommand.PerformAttackEffectOnTarget))]
+        private static class ZombieAttackPatch
+        {
+            [HarmonyPrefix]
+            private static void Prefix(ZXEntity actor, ZXEntity zxEntity, ref int damage)
+            {
+                if (damage <= 0 || !(actor is Zombie) || !Founding.Enabled) return;
+                int bonus = ZombieAttackBonus();
+                if (bonus <= 0) return;
+                int was = damage;
+                damage = Scale(damage, bonus, actor.ID, zxEntity?.ID ?? 0, DeterministicClock.Ticks);
+                if (TestZombieLogs > 0 && System.Threading.Interlocked.Decrement(ref TestZombieLogs) >= 0)
+                {
+                    _testBlowTarget = zxEntity?.ID ?? 0;
+                    Log.Info("WallLevels test: zombie attack " + actor.Template?.Name + " #" + actor.ID + " on " + zxEntity?.Template?.Name + " #" + (zxEntity?.ID ?? 0)
+                             + " (+" + bonus + "%): damage " + was + " -> " + damage);
+                }
+            }
+
+            [HarmonyPostfix]
+            private static void Postfix() => _testBlowTarget = 0;
+        }
+
+        public static int Scale(int damage, int bonus, ulong actor, ulong target, long tick)
+        {
+            long scaled = (long)damage * (100 + bonus);
+            long whole = scaled / 100;
+            int rest = (int)(scaled % 100);
+            if (rest > 0)
+            {
+                ulong h = 1469598103934665603UL;
+                foreach (ulong v in new[] { actor, target, (ulong)tick }) { h ^= v; h *= 1099511628211UL; h ^= h >> 29; }
+                if ((int)(h % 100) < rest) whole++;
+            }
+            return (int)Math.Min(int.MaxValue, whole);
+        }
+
         /// <summary>Damage to a strengthened wall and to a zombie: divided by its strength (at least 1 when there was any).</summary>
         [HarmonyPatch(typeof(CLife), "ComputeAppliedDamage")]
         private static class DamagePatch
@@ -148,8 +211,10 @@ namespace TABMultiplayer.Settlements
             {
                 if (__result <= 0 || !Founding.Enabled) return;
                 int pct = LifePercentOf(__instance.Entity);
-                if (pct <= 100) return;
-                __result = (int)Math.Max(1, ((long)__result * 100 + pct / 2) / pct);
+                int was = __result;
+                if (pct > 100) __result = (int)Math.Max(1, ((long)__result * 100 + pct / 2) / pct);
+                if (_testBlowTarget != 0 && __instance.Entity?.ID == _testBlowTarget)
+                    Log.Info("WallLevels test: ... the target takes " + __result + (pct > 100 ? " (" + was + " after armour, its strength " + pct + "%)" : " (after armour)") + ", life " + __instance.Life);
             }
         }
 
@@ -181,7 +246,8 @@ namespace TABMultiplayer.Settlements
                     int max = Effective(e.get_Params().Life, pct);
                     string now = text.Text.TrimStart().StartsWith("*", StringComparison.Ordinal) ? "*" : Effective(life.Life, pct).ToString(CultureInfo.InvariantCulture);
                     text.Text = now + " / " + max + " ";
-                    if (text.Tag is ZXHelp help) help.Description = string.Format(ZXSystem.W("LifeHelp"), now, max) + "\n(기본 " + e.get_Params().Life + "의 " + pct + "%)";
+                    if (text.Tag is ZXHelp help) help.Description = string.Format(ZXSystem.W("LifeHelp"), now, max) + "\n(기본 " + e.get_Params().Life + "의 " + pct + "%)"
+                        + (e is Zombie && ZombieAttackBonus() > 0 ? "\n오늘 좀비 공격력 +" + ZombieAttackBonus() + "%" : "");
                 }
                 catch (Exception ex) { Log.Error("WallLevels: life display failed", ex); }
             }

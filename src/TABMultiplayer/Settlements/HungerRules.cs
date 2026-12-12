@@ -42,7 +42,8 @@ namespace TABMultiplayer.Settlements
             Log.Info("HungerRules: growth from day " + GrowthFromDay + ", specials from day " + SpecialsFromDay + ", hard part in by day " + full + ": waves "
                      + string.Join(", ", new[] { 0, GrowthFromDay, GrowthFromDay + 4, full - 1, full }.Select(d => "day " + d + " " + WaveAt(d, WavePercent, FinalDay) + "%"))
                      + "; toughness " + string.Join(", ", new[] { 10, GrowthFromDay, GrowthFromDay + 2, GrowthFromDay + 10, full - 1, full }.Select(d => "day " + d + " " + ToughNow(d, ToughPerDay, FinalDay) + "% (full " + ToughAt(d, ToughPerDay, FinalDay) + "%)"))
-                     + "; walls start at level " + WallStartLevel(WavePercent));
+                     + "; walls start at level " + WallStartLevel(WavePercent)
+                     + "; zombie attack " + string.Join(", ", new[] { AttackFromDay - 1, AttackFromDay, AttackFromDay + 5, 30, 50, FinalDay }.Select(d => "day " + d + " +" + ZombieAttackOnDay(d) + "%")));
         }
 
         public static void FromSession() => Configure(Net.Session.FinalDay, Net.Session.ToughPerDay, Net.Session.WavePercent);
@@ -169,6 +170,28 @@ namespace TABMultiplayer.Settlements
             if (wall > 1) parts.Add("벽이 " + wall + "단계로 시작합니다 (벽·성문 내구도와 수리 속도 " + WallLevels.Percent(wall) + "%).");
             return string.Join("\n· ", parts);
         }
+
+        // ---------------- zombie attack (user 2026-12-13: "15일부터 12시간마다 좀비의 공격력이 1%씩 오르게") ----------------
+
+        /// <summary>
+        /// The zombies' attack grows from this day: the entrance holds only so many attackers, so more zombies alone could
+        /// not break strengthened walls that are kept repaired.
+        /// </summary>
+        public const int AttackFromDay = 15;
+        public const int AttackEveryHours = 12, AttackStepPercent = 1;
+
+        /// <summary>
+        /// The zombies' extra attack at a game hour (ZXLevelState.ColonyHours), in percent: +1 % on day 15, another +1 %
+        /// every 12 hours after (day 20: +11 %, day 50: +71 %, day 100: +171 %). Integer arithmetic: the same on every PC.
+        /// </summary>
+        public static int ZombieAttackAt(int hours)
+        {
+            int from = AttackFromDay * 24;
+            return hours < from ? 0 : (int)Math.Min(int.MaxValue, ((long)(hours - from) / AttackEveryHours + 1) * AttackStepPercent);
+        }
+
+        /// <summary>The same for a day's start.</summary>
+        public static int ZombieAttackOnDay(int day) => ZombieAttackAt(Math.Max(0, day) * 24);
 
         /// <summary>A day at a share of the game: never before the first waves' day.</summary>
         public static int DayAt(int finalDay, float share, int minDay) => Math.Max(minDay, (int)Math.Round(finalDay * share, MidpointRounding.AwayFromZero));
