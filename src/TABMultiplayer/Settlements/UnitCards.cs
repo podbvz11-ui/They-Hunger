@@ -632,44 +632,51 @@ namespace TABMultiplayer.Settlements
             try
             {
                 ZXResourcesCost reroll = RerollCost(rerolls);
-                var w = new ZXWindow("카드 선택", ZXWindow.TWindowType.MessageBox);
-                float gap = DXScene.Unit * 20f, x = gap;
-                DXObject_ProjectClip last = null;
-                for (int i = 0; i < offer.Length; i++)
+                // The big window, as the game's colony mayors window holds four of these cards: the message box is too
+                // narrow for three and its frame does not widen.
+                var w = new ZXWindow("카드 선택");
+                float gap = DXScene.Unit * 20f;
+                DXObject_ProjectClip[] cards = offer.Select(c => CardObject(s, c)).ToArray();
+                var picks = new ZXButtonSteam[cards.Length];
+                for (int i = 0; i < cards.Length; i++)
                 {
-                    DXObject_ProjectClip card = CardObject(s, offer[i]);
-                    card.X = x;
-                    x += card.Width + gap;
-                    w.OContent.AddObject(card);
-                    last = card;
+                    picks[i] = new ZXButtonSteam("선택");
+                    picks[i].OBar.HueRotation = -30;
                 }
-                float y = (last?.Bottom ?? 0f) + DXScene.Unit * 12f;
-                DXTextObject note = TextTemplates.Interface.get_NormalBig().CreateObject(
-                    "리롤 비용: 나무 " + reroll.Wood + ", 돌 " + reroll.Stone + ", 철 " + reroll.Iron + ", 석유 " + reroll.Oil + " (리롤할수록 2배)", w.OContent.Width);
-                note.Y = y;
-                w.OContent.AddObject(note);
-                var rerollButton = new ZXButtonSteam("리롤");
-                rerollButton.Y = note.Bottom + DXScene.Unit * 8f;
-                rerollButton.X = w.OContent.Width / 2f - rerollButton.Width - DXScene.Unit * 10f;
-                rerollButton.Activated += _ => Submit(Reroll, key);
-                w.OContent.AddObject(rerollButton);
-                var later = new ZXButtonSteam("나중에");
-                later.Y = rerollButton.Y;
-                later.X = w.OContent.Width / 2f + DXScene.Unit * 10f;
-                later.Activated += _ => CloseWindow();
-                w.OContent.AddObject(later);
-                ZXButtonSteam[] picks =
+                // Each card gets a column as wide as the card or its button, the columns centred.
+                float slot = Math.Max(cards.Length > 0 ? cards.Max(c => c.Width) : 0f, picks.Length > 0 ? picks.Max(p => p.Width) : 0f);
+                float need = slot * cards.Length + gap * (cards.Length - 1);
+                float x = (w.OContent.Width - need) / 2f, y = 0f;
+                for (int i = 0; i < cards.Length; i++)
                 {
-                    w.AddButton(ZXWindow.TButtonPosition.Left, "왼쪽 선택", null, DXKeys.None, -30),
-                    w.AddButton(ZXWindow.TButtonPosition.Center, "가운데 선택", null, DXKeys.None, -30),
-                    w.AddButton(ZXWindow.TButtonPosition.Right, "오른쪽 선택", null, DXKeys.None, -30),
-                };
-                for (int i = 0; i < picks.Length && i < offer.Length; i++)
+                    cards[i].X = x + (slot - cards[i].Width) / 2f;
+                    w.OContent.AddObject(cards[i]);
+                    y = Math.Max(y, cards[i].Bottom);
+                    x += slot + gap;
+                }
+                for (int i = 0; i < picks.Length; i++)
                 {
                     int index = i;
+                    picks[i].X = cards[i].X + (cards[i].Width - picks[i].Width) / 2f;
+                    picks[i].Y = y + DXScene.Unit * 8f;
                     picks[i].Activated += _ => { Submit(Pick, key, index); CloseWindow(); };
+                    w.OContent.AddObject(picks[i]);
                 }
+                y = picks.Length > 0 ? picks.Max(p => p.Bottom) : y;
+                DXTextObject note = TextTemplates.Interface.get_NormalBig().CreateObject(
+                    "리롤 비용: 나무 " + reroll.Wood + ", 돌 " + reroll.Stone + ", 철 " + reroll.Iron + ", 석유 " + reroll.Oil + " (리롤할수록 2배)", need);
+                note.X = (w.OContent.Width - need) / 2f;
+                note.Y = y + DXScene.Unit * 14f;
+                w.OContent.AddObject(note);
+                float top = cards.Length > 0 ? cards.Min(c => c.Y) : 0f;
+                float spare = (w.OContent.Height - (note.Bottom - top)) / 2f; // the big window keeps its height: centre the lot
+                foreach (DXObject o in w.OContent.Children.ToArray()) o.Y += Math.Max(0f, spare) - top;
+                // Reroll and later in the window's own button row, below the content.
+                w.AddButton(ZXWindow.TButtonPosition.Left, "리롤", null, DXKeys.None, -30).Activated += _ => Submit(Reroll, key);
+                w.AddButton(ZXWindow.TButtonPosition.Right, "나중에", null, DXKeys.Escape, -120).Activated += _ => CloseWindow();
                 w.Show(null, ZXWindowAnimationType.Blend);
+                Log.Info("UnitCards: card window " + (int)w.Width + "x" + (int)w.Height + " on screen " + (int)DXScene.ScreenArea.Width + "x" + (int)DXScene.ScreenArea.Height
+                    + ", content " + (int)w.OContent.Width + "x" + (int)w.OContent.Height + " for " + (int)need + "x" + (int)(note.Bottom - Math.Max(0f, spare)));
                 _window = w;
                 _windowKey = key;
                 Log.Info("UnitCards: window for settlement " + s + " offer " + key + ": " + string.Join(", ", offer.Select(LogText)));
