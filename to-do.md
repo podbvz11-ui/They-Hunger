@@ -1,134 +1,181 @@
-# To-do
+# They Hunger 할 일
 
-Everything that is still to be done or fixed, most urgent first. Done items move to
-[changelog-decisions.md](changelog-decisions.md) and are removed from this list. The full plan is in
-[docs/multiplayer-design.md](docs/multiplayer-design.md).
+급한 것부터. 끝난 항목은 지우고 아래 "결정 기록"에 남긴다.
+원작자의 할 일 목록은 원작 저장소(patatties/TABMultiplayer)의 to-do.md를 보면 된다.
 
-Last updated: 2026-12-01 (phase C decisions).
+## 0단계: 기반 (진행 중)
 
-## Now
+- [x] 두 창 테스트로 이름을 바꾼 빌드가 원작처럼 동기화되는지 확인: They Hunger 맵 2인 테스트가 매번 동일 (리싱크·재접속 포함)
+- [x] 메인 메뉴의 "They Hunger" 버튼과 버전 표시를 스크린샷으로 확인 (2026-12-11, `ui-check.ps1`: "THEY HUNGER" 버튼, 왼쪽 아래 "They Hunger 개발 빌드 …")
+- [ ] 첫 릴리스(`tools/release.ps1`)와 설치 스크립트(`install.ps1`)로 새 PC에 설치되는지 확인
+- [ ] 원작 모드(TABMultiplayer)와 동시에 설치돼 있을 때 충돌이 없는지 확인 (모드 Id, Harmony Id, 폴더가 모두 다름)
 
-- [ ] **About half the FPS/ticks in a real co-op game** (user, 2026-12-06: "behoorlijke FPS/Ticks decrease ... ongeveer 2X zo weinig FPS", after the build-20261206-1135 game). NOT reproduced on the laptop (Claude, 2026-12-06): 2 windows over LAN, build-20261206-0038 vs 1135 the same (alphabeta12: 30 t/s, 60 fps both; "Co-op 2026-12-03 1739" with Profile: 30 t/s, 50-52 fps both, logic task 13.0 vs 13.1 ms per tick); EnhancerCache, SaveFilter and the portable-gun patch do not show in a stack sample. Fixed what the sample did show (economy totals per settlement scanned every entity, see changelog). Next: the game zip / TABMultiplayer.log of that game from both PCs ("Speed at tick" lines every 5 s), and which map, size and game minute, to see where the time went.
-- [ ] **URGENT: one-settlement mode desyncs right at the start and never recovers** (fixes released in build-20261205; still to confirm: back-to-back games over Steam with two real PCs) (user, 2026-12-05 ~20:00: "bij one-settlement bij aanvang direct uit sync, en komen er niet meer in"; later: over LAN, briefly in sync, then a desync, no automatic reload, and the user's game crashed). Game zips 20261205-1949 .. 2004 on the share. FINDINGS (Claude, 2026-12-05): those zips show no desync, no crash and no LAN game: all 8 are Steam-lobby games, and the logs hold no DESYNC, RESYNC, LiveFix, exception or crash trace. The 1949 game (co-op, the first in both processes) ran in sync to tick 1980. Every game after it in the same process stood still at tick 4-8, with no ping answers ("connection P2 ? ms"); after 30 s the other player was dropped ("nothing received for 30 s"). This hit one-settlement (1955-2000) and co-op (2002) alike, with either PC as host. No hash was ever compared, so the live fix and the reload never had a desync to act on. Cause: `Lockstep.Stop` (game end) closed the peer links but kept them in `Peers`. The next game's `Reset` called `Stop` again, and closing the old `SteamLink` again removed SteamNet's entry for the same Steam ID, which was the NEW game's link. From then on, packets from that player were dropped (client), or opened a new nameless link with player 0 (host: "Session: connection from Steam ..." right after the start; game 1956 at 19:56:56). In 1955 only player 2's process had an old game (the host had restarted), so only the host-to-player-2 direction died (host stuck at tick 8). TCP/LAN links are not keyed by user, so TCP tests never showed it. FIX on branch `one-settlement` (built, untested): `Stop` empties `Peers`; `SteamLink` only removes or closes its own table entry and P2P session, never a newer link's. Open: (1) a test with two Steam accounts: two or three games in a row without restarting the game, with each PC as host once; (2) the user's LAN desync and crash report is not in these zips: ask for the zip and ZXLog.txt of that LAN game (and a crash dump, if any) before chasing it; (3) probably the same cause: "Player 2 dropped right at the start of a co-op game, twice in a row" (2026-12-04, tick 8, nothing received) below.
-- [ ] **URGENT: saves gone again on the user's game PC after joining a friend's game and leaving it without saving** (fix released in build-20261205; ExitTest still running) (user, 2026-12-05 ~20:00, release build-20261204-2003, as client: "Ik ben op mijn game-pc nu opeens de saves weer kwijt nadat ik joinde bij een kamaraat zijn game, en die met no-save verliet!"). FINDING: nothing was deleted, the saves were hidden. The main menu reads its save list once, while it loads (`ZXSystem_StartScreen.OnLoad` -> static `_SaveInfos`, used by Continue and by the New Campaign name check; only re-read when the main menu loads again). After Exit (no save) the session stays `InGame` for several seconds (the client uploads its log; game zips 20261205-2002/2004: exit 20:03:01, main menu loaded ~20:03:07, `Left the lobby (the game ended)` 20:03:14), so the menu listed `Saves\TABMultiplayer-session` (host: `Saves\Multiplayer`), and that list stayed until the game restarted. Same in rc-1205. Risk while hidden: New Campaign with an existing name skips the overwrite warning. Workaround: restart the game. **Fixed on branch `client-leave` (from rc-1205), awaiting tests:** `Session.LeftGame` ends both redirects the moment the player goes back to the main menu (ShowStartScreen / StartScreen.OnLoad); after the session ends the menu lists the saves again if it had listed another folder; test action `ExitTest`.
-- [ ] **Confirm why friends lost campaign progress** (follow-up of the 2026-12-05 save guard): ask for their start-up log lines `CampaignGuard: save inventory` and `DeleteSaveGames` after the release with the save guard.
-- [ ] **Window 2 hangs while loading a save (2 of 7 two-window save batches, 2026-12-04 night)** (testing agent; 0 of 14 new-map batches). Window 2 stays in "Loading tick -1" for minutes; the host runs on alone ("connection P2 gone"). Its log stops at `Settlements: read 13 owners ...` then `Unseeded ID ... ZX.Cliff.CreateCliffForTerrain` (old co-op save), or at `DeterministicClock: stopping the vanilla physics thread and game-time task` (alphabeta12). No stack dump yet (toolsStackDump was not built; now built in the tick30-hunt worktree). Possibly the same as "Player 2 dropped right at the start of a co-op game" below (player 2 went silent ~2 s into loading). Logs: `runs_logs20261204-230811-batch1`, `20261204-232234-batch1`. Repro attempt 2026-12-05 (master 7539608, StackDump built): 0 of 8 more save batches hung (0 of 11 since StackDump was built); the next hang gets a dump from the watchdog.
+## 1단계: 벽짓살 최소 기능 (설계: [docs/they-hunger-design.md](docs/they-hunger-design.md))
 
-- [ ] **Player 2 dropped right at the start of a co-op game, twice in a row** (user, 2026-12-04; game zips 18:32 and 18:35 on the user's share, build-20261204-1759). Both: new map, Frozen Highlands, Big (384), 100 days, infected very high; the 18:29 game (a loaded save) ran. Host log: player 2 connects (Steam), sends selection messages, then nothing at all from ~2 s into the host's level load; the host drops them after 30 s ("nothing received for 30 s", tick 8), Steam reports the P2P session timed out (error 4) and player 2 leaving the lobby ~20-50 s later. Player 2's receive thread answers PINGs by itself, so complete silence means their process froze or died, or their Steam connection went (not a slow load: loading only matters for the "stuck" rule, StuckWhileLoadingDropSec). Next: player 2's own TABMultiplayer.log and ZXLog.txt (and their game zip) of those games; then try the same settings with two windows here (memory of a Big very-high map on their PC?). Worth doing anyway: a dropped player can rejoin a running game (host resends the game as after a desync).
-- [ ] **Steam Workshop** (user, 2026-12-04: "laten we 'm naar de Steam Workshop krijgen", with one settlement, co-op and versus as what sets us apart). Built: Workshop copies keep their data in `Documents\My Games\They Are Billions\TABMultiplayer` and skip the GitHub updater (ModEntry.IsWorkshopCopy/DataPath: TABModLoader's WorkshopModInstaller unpacks `ModPackage.zip` into `Mods\<item id>`, installs it disabled the first time, and wipes and reinstalls the folder when ModInfos' Version is higher); `tools\workshop.ps1` packs the latest GitHub release with Version 1.<yyyyMMdd>.<HHmm> and uploads through the running Steam client (`tools\WorkshopUpload`, no password); page text in `docs\workshop\description.txt`. With both a GitHub copy (Mods\TABMultiplayer) and a Workshop copy, the loader loads only one (same Id; the later folder, TABMultiplayer, wins). Tested 2026-12-04 (build 94C573F6D3BB): a fake `Mods\3999999999` copy loads (the normal copy's ModInfos.json moved aside), logs "Steam Workshop copy", "Updater: off", writes ini, log and pid into Documents, and the Multiplayer menu opens through a trigger there; run-tests (2 windows, new map) identical for 900 ticks, RenderSmoothness at most 1.6%. Our ModInfos.json has no "Enabled" key, so the loader's "install disabled" regex finds nothing and the item should load enabled at once (check on the real install). Preview picture done: `docs\workshop\preview.jpg` (user: two settlements, each its own colour): a co-op new map (Peaceful Lowlands, starts 22 cells apart, an army at each Command Center), played back as a replay so the whole map shows (REPLAY VERIFIED), camera between the starts; made with the new test switches `TestCameraAt=starts,40` and `TestSpawnUnits=...#1|...#2@20` (a group per settlement). Released as build-20261204-1759. Uploaded 2026-12-04 under the user's own Steam account as item 3850681319, private (https://steamcommunity.com/sharedfiles/filedetails/?id=3850681319; id in tools\workshop-item.txt). Later uploads must use the same account: the uploader uses whatever account the running Steam client has; `WorkshopUpload.exe --list` shows the account and its items. Left: check the item page (agreement, text, picture); subscribe on a second PC or account and check install, enable and update; (5) the user sets it public.
-- [ ] **One-click Setup (branch `one-click-setup`, not on master yet)** (user, 2026-12-04: subscribing plus a mod loader outside Steam "is not the customer experience"; keep master until the Steam version is proven). Built: `src\TABMultiplayer.Setup` makes TABMultiplayer-Setup.exe (finds the game through the registry and libraryfolders.vdf, installs TABModLoader 1.1.9 from Codeberg with its SHA256 checked, keeps the original exe, asks for admin rights when needed, skips the mod when the Workshop item is subscribed, Repair/update, Uninstall); `tools\release.ps1` on the branch attaches it to every release; README and Workshop page point to `releases/latest/download/TABMultiplayer-Setup.exe`. Tested on a fake game folder (fresh, again, Workshop, Steam update, other loader version, uninstall) and on screenshots. Left: (1) a real run on the game folder (ask the user), with the Workshop subscription: does the loader install Mods\3850681319 and load it enabled; (2) merge into master and release, then update the Workshop page text; (3) the exe is unsigned: SmartScreen warns, Smart App Control blocks it (as it can the loader).
+- [x] 에디터에서 512 맵 만들기: 에디터 전용 모드 `src/TheyHunger.EditorTools` (`Mods\TheyHungerEditor`), 파일 > 새로 만들기가 512 맵 생성
+- [x] 512 고정 맵: 사용자가 준 배치 그림(데이헝거식 구획)을 그대로 옮김 (`layout TheyHunger layout-ref.png`, `MapLayout.cs`). 회색 벽 → 바위산, 통로 → 맨땅, 방 → 풀밭. 명당 25개(작은 방 정리: 벽을 맞댄 1개는 옆 방과 합침, 혼자 떨어진 4개 중 2개는 서로 합쳐 새 명당, 2개는 통로 건너 옆 명당에 합침. 사용자 요청으로 3번째 줄 왼쪽 두 방을 합치고 아래 문을 막음: `layout-ref.edits.txt`), 방마다 문 1개 이상, 모든 방에 같은 양의 나무/돌/철/금/연못 (방당 나무 약 50칸, 돌 18, 철 18, 금 10). 그림 원본과 손 편집 파일은 저장소에 넣지 않음 (게임 폴더 `Mods\TheyHungerEditor\`, 백업 `C:\Mods\TheyHunger-map\`)
+- [x] 사용자 확인 후 맵 다듬기: 합친 방의 입구 복구, 어긋난 벽 정렬, 계단 모양 대각선 입구 → 곧은 5칸 입구 (2026-12-10)
+- [x] 방 시작 시 고정 맵 자동 불러오기 (`Net/FixedMapGame.cs`, 세션 모드 `map`, S.START `MAP:seed,name`). 맵은 `maps/TheyHunger.TABLevel`을 DLL에 넣어 배포 (자동 업데이트가 DLL만 받음). 로비 기본값 = They Hunger 맵, 맵 설정 칸 없음, 플레이어마다 자기 정착지. 맵을 고치면 에디터의 `layout` 결과를 `maps/`에 다시 복사
+- [x] 512 고정 맵 두 창 동기화 테스트: 900틱, 600틱 모두 동일 (`run-tests.ps1 ... AutoSessionSave=map`)
+- [x] 시작 유닛 → 본부 건설 (`Settlements/Founding.cs`, 2026-12-10): 정착지마다 레인저 1기가 맵 가운데 근처에서 시작. 유닛을 선택하면 "본부 건설" 버튼 → lockstep 명령 `FoundHq` → 유닛이 서 있는 명당(풀밭 400칸 이상) 가운데 근처에 본부가 서고 유닛은 사라짐. 먼저 세운 사람이 그 명당 차지. 본부를 세우기 전에는 패배 아님, 시작 유닛이 죽으면 탈락. 에디터 맵의 가운데 본부는 불러올 때 지움. 두 창 테스트 통과 (건설, 유닛 사망, 한쪽 본부 파괴 시 다른 쪽 건설 대기)
+- [x] 명당 입구 최대 5칸: 맵을 불러올 때 5칸보다 넓은 입구는 가운데 5칸만 남기고 바위로 막음 (`FixedMapGame.NarrowEntrances`, 2026-12-10). 이 맵: 입구 27개 중 22개를 줄임 (바위 64칸). `TestMapImage=true`면 `Maps\entrances.png`
+- [x] 본부 위치: 명당 안에서 입구로부터 가장 먼 곳 (명당 안 걸음 수 기준, `Founding.Spot`, 2026-12-10)
+- [x] 맵 전체를 처음부터 탐색한 상태로 시작 (어둠 속에서도 명당이 보임, `Founding.ExploreAll`)
+- [x] 정착지 색 구분: 유닛 발밑에 정착지 색 고리, 색을 더 선명하게 (`Colors.cs` 고리, 2026-12-10)
+- [x] 원거리 좀비(독침 좀비)는 맵 바위 너머로 공격 못 함 (`ZombieWallSight.cs`). 원래 게임도 바위 칸 대부분(35532/35580)을 시야 차단으로 보지만, 칸당 한 점만 검사하고 대각선 틈을 통과시킴 → 좀비만 1/4칸 간격으로 바위 검사. 건물 벽은 그대로 넘어서 공격 가능. 테스트: `TestVenomWallAtTick=900;TestVenomGap=true` (원래 게임 판정으로는 쏠 수 있는 위치에서 465번 거부, 텐트 피해 없음)
+- [x] 한국어 UI: 방 설정, 로비, 게임 안 메시지, 베테랑 표시 모두 한글 (2026-12-10). 네트워크로 보내거나 저장하는 값(색/모드 이름, 상태 키)과 로그는 영어 그대로, 화면에서만 바꿈 (`MultiplayerMenu.ColorText/ModeText/GameText`, `Session.DisplayColor/DisplayMode/DisplayReason`). 채팅 입력은 여전히 영문만 (게임 입력이 ASCII만 받음)
+- [x] TelescopeWarning 이름: 게임 안 이름은 "침묵의 탐망기"였음 → 게임의 이름(`Params.Name`)을 그대로 씀 (2026-12-11, 스크린샷 확인)
+- [x] 물 지역 없앰: 명당 안 연못은 풀밭, 통로 연못은 맨땅, 명당 벽에 걸친 연못은 통로 쪽을 바위로 (`FixedMapGame.RemoveWater`, 연못 25개 → 풀밭 560칸)
+- [x] 농장: 비옥한 땅 근처가 아니어도 지을 수 있고, 어디서나 비옥한 땅에 꽉 찼을 때만큼 식량 (`Settlements/FarmFood.cs`, 이 맵에서 농장 1개 = 식량 64). 테스트 `TestFarmAtTick`
+- [x] 금광 없앰 (금은 텐트 같은 집에서 나옴): 맵을 불러올 때 금광 칸을 빈 땅으로 (`FixedMapGame.RemoveGold`, 240칸)
+- [x] 명당마다 석유 샘 1개 (2x2, 석유 시추 플랫폼 자리): 입구에서 가장 긴 걸음 수의 약 60% 지점(최소 절반), 주변 1칸이 빈 풀밭인 곳 (`FixedMapGame.PlaceOil`, 25개). 본부는 석유 샘에서도 6칸 떨어짐. 테스트: `TestStrongholdBuildAtTick`가 플랫폼 건설 가능 여부도 확인
+- [x] 색 고리 버벅임 수정: 고리를 유닛이 그려지는 보간 위치와 같은 시점(DXEntity.UpdateSceneObjectParallel 뒤)에 옮김 (2026-12-10)
+- [x] 자기 명당 안에서는 테슬라 없이 어디든 건설·가동 (`Settlements/StrongholdEnergy.cs`): 본부가 있는 명당 전체가 그 정착지의 에너지 구역 → 다른 정착지는 그 명당에 못 지음. 명당 밖은 원래대로 테슬라 필요. 테스트 `TestStrongholdBuildAtTick`
+- [x] 본부 위치: 나무·광물에서 6칸 이상 (명당이 허락하는 만큼) 떨어진 곳 중 입구에서 가장 먼 곳 (`Founding.Spot`)
+- [x] 채팅 입력 키가 다른 모드로 새던 문제 (2026-12-10): 채팅 키를 엔진 입구(`DXGame.ProcessKeyDown/Up`)에서 막음. 전에는 TABHelper가 채팅에 친 "e"를 받아 그 PC에서만 유닛을 흩어 동기화 오류
+- [x] TABHelper는 멀티플레이 중 끔 (`Net/OtherModsGuard.cs`, 2026-12-11 사용자 결정 1번): 로비에 들어가거나 lockstep이 켜지면 TABHelper의 Harmony 패치(35개)를 모두 떼고, 싱글플레이로 돌아오면 같은 우선순위로 다시 붙임. E 흩어지기, 빠른 공격 등은 lockstep을 거치지 않아 쓰는 순간 동기화 오류였음
+- [x] Simple Cheat Console도 멀티플레이 중 끔 (2026-12-11, `OtherModsGuard.Blocked`): 키 입력(ZXSystem_GameLevel.OnKeyUp 패치)으로 한 PC에서만 GiveGold 등 에디터 코드를 실행 → 동기화 오류. 테스트 로그: TABHelper와 함께 패치 38개를 뗌
+- [x] 시야: 명당 지형은 보이되 지금 안 보는 곳의 좀비는 숨김 (2026-12-11 확인): `Founding.ExploreAll`은 탐험 안개만 걷고, 게임이 원래 안 보는 칸의 적을 숨김(`CInvisibleWhenNotWatched`). 스크린샷으로 확인: 본부 시야 밖 좀비 22마리가 화면과 미니맵 모두에서 안 보임
+- [x] 시작 유닛: 본부로 변하는 유닛 1기로 시작 (2026-12-11 사용자 결정 5번, 이미 그렇게 동작: 레인저 1기 → "본부 건설")
+- [x] 맵 출처 표기: README "맵 출처"에 데이헝거 (맵은 DLL에 들어가 릴리스마다 배포되므로 지금 표기, 2026-12-11)
+- [x] 에디터 도구 배포: 릴리스 zip에 넣지 않음 (플레이어는 필요 없음, 맵은 DLL에 들어감). 맵 제작자는 저장소에서 `src/TheyHunger.EditorTools`를 빌드 (2026-12-11 결정)
+- [x] 맵 가운데 좀비 기지에서 웨이브 생성 (`Settlements/ZombieBase.cs`, 2026-12-11): 맵에는 원래 웨이브도 생성기도 없었음. 맵 로드 때 가운데에 생성기 Z(16×16칸)와 웨이브 7개(레벨 이벤트)를 넣음: 3일부터 6시간마다 약한 좀비, 10일 보통, 20일 강한 좀비·하피, 30일 베놈, 40일 거대, 5일마다 무리(알림·미니맵 해골·카운트다운), 25일부터 10일마다 큰 무리. 수는 살아 있는 정착지 수만큼 곱해지고 `SwarmTargets`가 각 본부로 나눔. 테스트 `TestWaveAtTick` + `TestWaveSkull`
+  - [ ] 웨이브 수치는 임시값 (2026-12-11 3차, 아래): 사용자 플레이 테스트 후 조정
+  - [x] 경고에 방향("북쪽에서")이 붙지 않음 (2026-12-11 확인): 게임은 생성기 이름이 N/S/E/W/NE/NO/SO/SE일 때만 방향을 붙임(`ZXLevelEvent.GetMessage`), 우리 생성기는 Z
+- [x] 명당을 칸 방향(화면에서 45도)으로 다시 만듦 (`cells TheyHunger 42 8 1`, `MapLayout.Cells.cs`, 2026-12-11): 건물이 칸 격자에 45도로 지어지므로 벽과 입구를 모두 칸 격자에 맞춤. 게임이 산을 짝수 칸에서 2×2 조각으로만 만들어서 모든 벽·입구를 2×2 단위로 둠 (어긋나면 벽이 빠지거나 풀밭을 먹음). 가운데 십자 통로와 좀비 기지 광장, 사분면마다 무작위로 나누기(두 쪽 다 통로에 닿으면 공유 벽, 아니면 새 통로), 일부 방은 이웃과 합쳐 L자 등 → 명당 42개, 모양과 크기(848~2888칸) 제각각, 방 면적 6만 8천 칸(전 그림 맵 약 4만). 입구 42개 모두 4칸, 두 창 테스트 동일. 그림 맵(`layout`)은 git 기록(b977014)에 남음
+- [x] 탈락 시 그 본부로 가던 좀비는 남은 본부로 감 (2026-12-11 두 창 테스트: 무리 24마리 s1=13, s2=11 → 정착지 2 탈락 뒤 s1=24, 동일)
+- [x] 이 모드에서 자원 보내기(`Gifts`) 끄기 (2026-12-11, `Gifts.Allowed`: They Hunger 맵이면 꺼짐)
+- [x] 벽짓살 규칙 켜고 끄기 → 맵이 스위치 (2026-12-11 결정): They Hunger 맵으로 시작하면 켜지고(`Founding.Enabled`), 다른 맵이면 모든 규칙이 그대로 꺼짐. 로비 Extras 토글은 만들지 않음
+- [x] 경제 A: 자원 칸 배율 ×4 (`Settlements/BuildingLevels.cs` `ResourceCellFactor`, 2026-12-11): 제재소·채석장 주변 나무/돌/철 칸이 4배로 셈 (건물 기본값은 그대로). 테스트: 제재소 나무 9 → 36
+- [x] 경제 B: 모든 경제 건물 레벨업, 제한 없음 (`Settlements/BuildingLevels.cs`, 2026-12-11, HouseLevels를 대체): 집, 자원 건물, 식량 건물, 발전 건물, 창고. 자기 정착지 건물을 선택하면 "레벨업" 버튼 (집은 "집 레벨업"). 레벨마다 생산·공급(일꾼, 금, 식량, 에너지, 나무/돌/철/석유, 저장)이 기본값의 +0.5배, 집은 식량 소비도 같이. 비용 = 건설비 × 현재 레벨, 그 건물 주인 정착지가 냄 → 업그레이드는 유저마다 따로 (사용자 결정 3번). 본부는 제외. 게임의 업그레이드(텐트 → 나무집 등)는 레벨 유지. 레벨은 정착지 sidecar(`hlevel`)에 저장. 테스트 `TestHouseUpgradeAtTick` (정착지 2, 혼자면 1: 텐트·제재소·창고를 레벨 7까지, 리싱크 후 유지)
+  - [x] 싱글플레이 게임도 세이브에 레벨이 남음 (사용자 결정 4번): 혼자 하는 They Hunger 게임은 1인 sidecar를 씀. 저장 → 불러오기 테스트로 "read 2 building levels (one player)" 확인
+  - [x] 집 (텐트, 나무집, 석조집) 레벨 1부터 제한 없음 (2026-12-11, 처음엔 `HouseLevels.cs`)
+- [x] 경제 수치를 설정 파일로 빼기 → 하지 않음: 수치는 코드 상수(`BuildingLevels`, `ZombieBase.Waves`)로 둠. ini 값은 PC마다 달라 동기화 오류가 날 수 있음
+- [x] 좀비 생성 밸런스 1차 (2026-12-11): 레벨업에 끝이 없어 수입이 날짜에 비례해 커지므로, 웨이브 성장 상한(`MaxGrowth`)을 올려 약 100일까지 계속 커지게 함 (전에는 40~60일에 멈춤). 플레이 테스트로 더 조정
+- [x] 웨이브 2차 (2026-12-11, `ZombieBase.Waves`): 5일부터 12시간마다 (약한 좀비·일꾼 좀비, 10일 군인, 15일 강한 좀비·하피, 20일 베놈, 35일 거대), 10일마다 보스 웨이브 (8시간 전 알림·카운트다운, 거대 + 정예 무리, 30일부터 변이체). 좀비 체력도 날마다 오름: 5일부터 하루 +3% (`WallLevels.ZombiePercent`, 받는 피해를 나눔). 거대·변이체는 본부마다 번갈아 배정 (`SwarmTargets` 보스 순번). 두 창 보스 테스트 동일
+- [x] 로비 게임 규칙 (2026-12-11, `Settlements/HungerRules.cs`): 방장이 방에서 최종일(50·75·100·150·200일), 좀비 체력(하루 +0~5%), 웨이브 규모(x0.5~x3)를 고름. 옵션 문자열(S.START, 리플레이 머리말)로 모든 PC에 같은 값, 세이브 sidecar `hunger` 줄에 저장(이어하기는 세이브 값, 최종일은 세이브의 웨이브를 따름). 방 목록에 기본값과 다른 규칙 표시. 테스트: 두 창 75일/+2%/x1.5 1500틱 동일, 리싱크 뒤 50일/+5%/x2 유지(전 601틱, 후 1500틱 동일), 웨이브 4마리 → 정착지 2 × 150% = 12
+- [x] 웨이브 3차 (2026-12-11, `ZombieBase.Schedule`): 일정을 최종일(F)의 비율로: 군인·러너 10%, 뚱보·하피 15%, 베놈 20%, 거대(하루 한 번) 35%, 보스 F/10일마다(최소 5일, 첫 보스는 10일 이후), 보스 변이체 30%. 웨이브 수는 최종일까지 고르게 늘어 4배. 표는 docs/they-hunger-design.md "웨이브 밸런스 표"
+- [x] F1 규칙 창 (2026-12-11, `UI/RulesWindow.cs`): They Hunger 게임 중과 메인 메뉴에서 F1 (게임은 Ctrl+F1, Alt+F1만 씀). 규칙 / 웨이브 / 경제와 강화 3쪽, 이번 게임(메뉴에서는 방) 수치가 들어감. 웨이브 줄 끝에 "F1 규칙". 멀티플레이에서 창을 열어도 게임은 계속 (두 창 테스트 30틱/초)
+- [x] 벽 강화 (2026-12-11, `WallLevels.cs`): 본부를 선택하면 "벽 강화" 버튼, 정착지마다 단계 1부터 제한 없음. 단계마다 벽·성문 내구도와 수리 속도 +50% (비용 금 200·나무 40·돌 40 × 단계). 테스트: 2단계에서 100 피해 → 67, 수리 초당 35 → 52
+- [x] 좀비가 옆에 있어도 수리 가능 (2026-12-11): 게임은 적이 4칸 안에 있으면 수리를 막음(`Repair.IsEnabledFor`). They Hunger에서는 막지 않음
+- [x] 혼자 하는 게임에서 명당 에너지 (2026-12-11, `StrongholdEnergy.SoloPatch`): 맵을 바꾼 뒤 1인 게임은 명당 칸에 에너지가 없어 본부 에너지가 닿지 않는 곳에 못 지었음. 이제 1인 게임도 내 명당 전체에 에너지 (테스트: 2053칸, 본부에서 60칸 떨어진 곳 건설 가능)
+- [x] 같은 종류 건물은 레벨 공유 (2026-12-11, 사용자 결정): 정착지 × 건물 종류마다 레벨 하나 (집은 텐트·나무집·석조집이 한 종류). 버튼은 "제재소 레벨업 2 → 3 (3개 모두, 비용) · 나무 54→72" 처럼 효과(합계)를 보여 주고, 비용은 그 종류 건물 수만큼. 옛 세이브의 건물별 레벨은 종류별 최고값으로 바뀜. 테스트: 텐트 2개가 함께 레벨 4
+- [x] 유닛 강화 (2026-12-11, `UnitLevels.cs`): 내 병사를 선택하면 "레인저 강화" 버튼, 정착지 × 유닛 종류마다 단계. 종류마다 오르는 양이 다름 (공격/체력 %: 레인저 15/15, 군인 20/20, 저격수 30/10, 루시퍼 20/30, 타나토스 30/15, 타이탄 25/25, 변이체 15/35, 그 밖 20/20). 비용 = 훈련비 × 10 × 단계. 테스트: 레인저 공격 10 → 13, 받는 피해 40 → 32~35
+- [x] 본부를 세우기 전에는 강화 버튼을 안 보임 (2026-12-11): 시작 유닛을 고르면 "본부 건설" 버튼과 겹쳤음
+- [x] 입구를 막는 벽은 체력바가 항상 보임 (2026-12-11, `EntranceWallMeters.cs`): 명당 입구 칸에서 3칸 안의 내 벽·성문. 화면 표시만 바꿈
+- [x] 시장 없음 (2026-12-11, `NoMayors.cs`): They Hunger 게임은 시장 선택과 시장 버튼이 없음 (레벨업과 강화가 대신함)
+- [x] 게임 끝 (2026-12-11, `GameEnd.cs`): 100일에 최종 웨이브(12시간 전 알림·카운트다운, 거대 3·변이체 2 등 147마리 × 정착지 수), 12시간 뒤 본부가 남은 정착지는 생존 → 모두에게 승리 창과 플레이어별 결과 표(생존 / N일째 함락, 처치, 최대 주민, 잃은 유닛·건물, 벽 단계). 테스트 `TestGameEndAtTick` (두 창 동일, 표 확인), `TestWaveAtTick;TestWaveLast=true` (최종 웨이브 147마리)
+- [x] 웨이브 정보 줄 (2026-12-11, `UI/WaveInfoOverlay.cs`): 화면 위 플레이어 줄 아래에 "다음 웨이브 5시간 후 · 보스 웨이브 20일 (3일 후) · 최종 웨이브 100일 · 좀비 체력 +45%". 문구는 로직 틱에서 만들고 화면은 보여 주기만 함. 웨이브가 가까우면 주황, 최종 웨이브 중 빨강
+- [x] 안 쓰는 건물·연구 숨김 (2026-12-11, `UnusedContent.cs`): 집은 텐트만(나무집·석조집 건설·연구·업그레이드 없음), 어부의 집(물 없음), 침묵의 탐망기와 그 연구. 이미 지어진 건물(옛 세이브)은 그대로. 테스트: `TestHouseUpgradeAtTick`의 +250틱에 버튼 표시 여부 로그
+- [x] 혼자 하는 게임에서 웨이브가 좀비 기지에 머물던 문제 (2026-12-11): 웨이브 목표(`SwarmTargets`)가 정착지 게임에서만 동작해서, 혼자 하는 게임은 게임 기본 목표(맵 가운데 = 좀비 기지)로 갔음. They Hunger면 혼자서도 내 본부로 감
+- [x] 사용자 테스트 피드백 1차 (2026-12-11):
+  - 시작 자원 (`Settlements/StartKit.cs`): 본부를 지으면 금 300, 돌 20(2026-12-12 추가), 본부가 인구·일꾼 50, 식량 80, 저장 한도 300(금 제외)을 주고 본부 옆에 레인저 6명. 본부 건설 명령 안에서 시드 ID로 생성 (두 창 동일)
+  - 풍차 레벨업: 발전된 풍차와 그 연구를 숨기고(`UnusedContent`) 풍차를 레벨업 (에너지 공급 건물이라 원래 레벨업 대상)
+  - 레벨업·강화는 식량을 더 먹지 않음: 집 레벨에 따라 식량 소비를 늘리던 패치를 없앰. 유닛 강화는 원래 식량 비용 없음
+  - 레벨업·강화 버튼을 아래 명령 칸으로 (`BuildingLevels` PanelPatch): 화면 가운데 긴 버튼 대신 명령 칸의 빈 자리에 업그레이드 아이콘, 오른쪽 아래 숫자 = 지금 레벨, 마우스를 올리면 효과와 비용
+  - 건물 간격 제한 없음 (`Settlements/BuildAnywhere.cs`): 같은 종류 간격(풍차 4칸 등), 건물 여백, 대각선 규칙, 주변 빈칸, 석유 거리, 근처 적 검사를 끔. 지형·에너지·자원 구역·벽 규칙은 그대로
+  - 웨이브가 본부까지 못 오던 문제 (`Settlements/WaveSpeed.cs`): 진단 결과 걸린 게 아니라 느린 것이었음 (감염된 노인·성인 걷기 0.13, 뛰기 0.4, 일꾼 좀비 뛰기 1.75). 웨이브 좀비는 거대·변이체만 빼고 뛰는 좀비 속도(1.75)로 이동. 고친 뒤 기지에 남은 좀비 0, 본부 15칸 안 31마리 (전에는 평균 45칸에 머묾)
+  - 초기 보스 웨이브에 거대 좀비 없음 (`ZombieBase.Schedule.BossGiant`): 처음 두 번 이상(최종일의 30% 전)은 거대 대신 일꾼 좀비 16마리를 더 넣음. 보스 변이체는 45%부터 (100일: 보스 10일부터, 거대 30일, 변이체 50일)
+  - Alt 한 번 누르면 체력바 항상 보이기/끄기 (`UI/LifeBarsToggle.cs`): Alt만 눌렀다 뗄 때만 바뀜 (Alt+클릭 핑은 그대로)
+  - 개발자 모드 Ctrl+F10 (`UI/DevMode.cs`): 자원(금 +5000, 나머지 +1000, 저장 +1000), 인구·일꾼·식량·에너지 +100, 맵 전체 보기, 연구 모두 완료, 건설·훈련 즉시 완료, 군인 10명, 일반·보스 웨이브 지금 오기, 웨이브 좀비·모든 좀비 제거, 내 정착지 무적, 게임 속도 x1/x2/x4/x8. 도구마다 lockstep 명령(`InputCapture.Kind.Dev`), 여럿이면 방장만, 모두에게 알림. 테스트: 두 창 3000틱 동일, 2번 플레이어 명령은 두 PC 모두 무시
+- [x] 사용자 테스트 피드백 2차 (2026-12-11 저녁):
+  - 업그레이드 비용은 건물·유닛 수와 상관없이 일정 (`BuildingLevels.KindCost`): 그 종류 건물 한 개(가장 싼 것)의 건설비 × 레벨. 유닛 강화와 벽 강화는 원래 수와 무관
+  - 일반 웨이브 3시간마다 (`ZombieBase.WaveEveryH`, 전에는 12시간), 알림은 1시간 전
+  - 좀비 체력 증가 확인: 받는 피해를 나누는 방식이라 게임 화면에는 기본 체력이 나왔음 → 선택 정보 창에 늘어난 체력 표시 (`WallLevels.LifeDisplayPatch`, 강화된 벽·병사도). 테스트: 8일째(+9%) 감염된 노인 35 → 38 / 38
+  - 미니맵 위 다음 대규모 웨이브 날짜: 끝이 없는 이벤트는 한 번 오면 게임이 끝난 것으로 봐서(`ZXLevelEvent.Finished`) 첫 보스 뒤에 최종일(100일)이 나왔음 → 보스 웨이브에 최종일 전까지의 반복 횟수를 줌 (옛 세이브도 첫 틱에 고침). 테스트: 보스 뒤 다음 보스 날짜(13일) 표시
+  - 중후반 특수 좀비: 일반 웨이브에 거대 좀비 12시간마다(35%부터), 변이체 하루 한 번(60%부터). 보스 웨이브 거대 2(올 때마다 늘어남), 변이체 1~2
+  - 보스 웨이브 좀비 수 약 40 → 약 65
+  - 일반 웨이브 음악 없음 (`Settlements/WaveMusic.cs`): 보스와 최종 웨이브 음악은 그대로 (3차에서 음악 전부 없앰)
+- [x] 사용자 테스트 피드백 3차 (2026-12-11 밤):
+  - 방 설정 설명이 잘림 (전문가 베테랑): 설명 칸 3줄, 문구 줄임, 아래 상태 줄을 설정 바로 아래로. 좀비 체력 선택지 "+6%/2일"
+  - 모든 업그레이드를 정보 창에 (`Settlements/LevelInfo.cs`): 이름 옆 "(레벨 N)", "(강화 N단계)", 본부 "(벽 N단계)", 저장량과 병사 공격력도 강화된 값. 생산량은 원래 레벨이 반영됨. 테스트: 창고 레벨 4 저장 +110, 레인저 2단계 체력 67·공격 11, 제재소 레벨 7 나무 +136
+  - 배율 낮춤: 건물 레벨과 벽 강화 단계마다 +50% → +40%, 유닛 강화는 종류별 표의 4/5 (레인저 12/12, 군인 16/16, 저격수 24/8, 루시퍼 16/24, 타나토스 24/12, 타이탄 20/20, 변이체 12/28)
+  - 좀비 체력: 2일마다 오르고 오름폭이 점점 커짐 (`HungerRules.ToughAt`: i번째 단계 +기본값 × (2 + 4(i−1)/최종일)%). 기본 +3: 10일 131%, 30일 203%, 50일 286%, 100일 547% (전: 115, 175, 235, 385)
+  - 게임 음악 전부 없음 (`Settlements/GameMusic.cs`, `WaveMusic.cs` 대신): Music 폴더의 소리는 They Hunger 게임 중에 재생하지 않음 (보스·최종 웨이브 음악과 카운트다운 소리, 시작·끝 음악 포함). 메인 메뉴 음악은 그대로
+  - 발전된 채석장, 발전된 농장, 발전소와 그 연구 숨김 (`UnusedContent`, 발전된 풍차는 1차에서). 테스트 로그로 숨김 확인
+  - 석유 시추 자리 명당마다 2곳 (`FixedMapGame.PlaceOil`, 서로 3칸 이상 떨어짐). 테스트: 42개 명당 모두 2곳 (84곳)
+  - 30일부터 일반 웨이브 특수 좀비: 변이체 30%(하루 1마리, 최종일까지 3마리로), 거대 좀비 40%(같음). 전에는 거대 35%·12시간마다, 변이체 60%
+  - 중반 난이도 (10~30일이 쉬웠음): 군인·러너 8%, 뚱보·하피 12%, 독 18%로 앞당기고, 좀비 무리(10%부터 30%까지 6 → 15마리)와 정예(20%부터 40%까지 3 → 6마리)를 3시간마다 추가
+  - 석유가 드는 레벨업·강화는 석유 1/5 (`BuildingLevels.OilShare`, 올림)
+  - 정보 창 테스트 중 발견: `ZXFeaturesManager`를 직접 패치하면 그 정적 생성자가 모드 로드 때(게임 문구 전) 돌아 정보 창 전체가 실패 → 패치하지 않고 `UpdateEntityInfo` 뒤에서 고침
+- [x] 사용자 테스트 피드백 4차 (2026-12-12):
+  - 농장 레벨업해도 식량이 늘지 않음: `FarmFood`의 식량 계산이 레벨 배율 뒤에 돌아 덮어씀 → 먼저 돌게 (Priority.First). 테스트: 레벨 1·2·3 식량 77·108·138 (전에는 모두 77)
+  - 일반 웨이브 변이체 20%부터(전 30%), 25%부터 12시간마다 1마리 더(최종일 2로), 뚱보 15%부터 3시간마다 1마리 더(최종일 4로), 거대 30%부터(전 40%, 최종일 4로)
+  - 난이도 선택지: 좀비 체력 +6·8·10 (+12·16·20%/2일), 웨이브 규모 x4·x5, 자원 x0.5~x0.9 (자원 수입만 줄어듦)
+- [x] 유닛 카드 (2026-12-12, `Settlements/UnitCards.cs`): 유닛 강화 버튼 대신 본부의 "카드 뽑기"
+  - 카드 3장 중 하나를 골라 유닛 한 종류(레인저, 군인, 저격수, 루시퍼, 타나토스, 타이탄, 변이체)를 강화. 어떤 종류든 나옴 (가진 유닛과 무관)
+  - 능력치: 공격력, 공격 속도(공격 동작의 대기 시간 ÷), 사거리(게임의 RangeBonus 칸, 종류마다 공격 사거리의 최대 30%). 체력 없음
+  - 등급 6가지와 확률(‰): 커먼 400, 언커먼 280, 레어 170, 에픽 90, 유니크 45, 레전더리 15. 능력치 확률: 공격 55%, 공속 40%, 사거리 5%
+  - 값(%): 공격 4·6·9·13·18·25, 공속 3·5·7·10·14·20, 사거리 5·7·10·13·17·22 (커먼 → 레전더리)
+  - 뽑기 금 300 + 150 × 뽑은 횟수. 리롤 나무 40·돌 40·철 20·석유 5 × 2^리롤 횟수, 카드를 고르면 처음 값으로
+  - 창은 게임의 시장 카드를 큰 창(정착지 시장 창과 같은 틀)에 담음. 카드마다 아래에 "선택", 창 아래에 "리롤"·"나중에". 게임은 멈추지 않음. "나중에"로 닫으면 카드가 남고 본부 버튼이 "카드 선택"이 됨
+  - 기존 유닛 강화(`UnitLevels`)는 버튼만 숨김 (`UnitLevels.ButtonShown`). 기능과 기존 세이브의 단계는 그대로
+  - 테스트(두 창, 1500틱 동일): 뽑기 → 리롤 → 선택 → 두 번째 뽑기(금 450) → 선택. 레인저 테스트 보너스: 피해 10 → 13 (+25%), 대기 500 → 250ms (+100%), 사거리 +1칸 (6칸의 30%)
 
-- [ ] **Expert Veterancy: test phase 2 in a real game and tune it** (built and tested 2026-12-04). Not seen yet: Lucifer burning ground (rank 3) and Mutant Berserker (the spawned units barely fought; `TestSpawnUnits=Mutant*2%40,Lucifer*2@200` now spawns them at 40% life). Get Napalm and Earthshaker on a screenshot (rank field and tooltip of Ranger/Titan: done 2026-12-06, `TestRankTooltip`). Balance check with the user: the stand-ins dropped at Thanatos (+100% damage) and Titan (speed +50% -> +25%) rank 5, and the big-unit thresholds (rank 5 at 4,800 xp). Rank-5 runs showed an ordered-hash difference (a bot-placed building got another ID per PC): the start-frame queue bug of the desync-order fix; recheck rank 5 once that fix is in.
-- [ ] **Lobby browser: join a stranger through it for real** (2026-12-04). The Find page lists public Steam lobbies worldwide (tested: a public lobby of another window shows with mode and game). Joining through Steam needs a second Steam account: try it in the next friend game (the friend hosts with Steam lobby Public, the other joins from the list).
-- [ ] **TOP PRIORITY: always 30 ticks/s, also on 512 nightmare** (user, 2026-12-02: "main focus moet zijn om ALTIJD 30 tics per second te halen, ook op 512 nightmare. FPS kunnen we daarna fixen"). Budget 33 ms per tick. **Status 2026-12-04 (laptop, solo, benchmark map, first ~4 game minutes): 30.0 ticks/s with debug logs off (min 29.8, ~40 frames/s), ~29.5 with debug logs on (was 21-26: the recorder was the gap).** Left: headroom for later in a game, more players and slower PCs; the next StackSampler run on the logic task decides. History: earlier (laptop, solo, 512 nightmare) ~105 ms per tick: physics 22-31 ms (native Chipmunk step, one thread), zombie phase ~13-16 ms (only ~4 of 16 cores used well), the rest of the logic still to be split out. Profile done (changelog 2026-12-02: physics 29, drawing ~36 tied to the tick, zombie AI 16, clock 5, other logic ~2 ms). Physics sleep failed (static/kinematic crash the native DLL, a collision mask saves nothing). Physics every 2nd tick also failed (1.8 ticks/s). Physics sleep without bodies works (native step 22 -> 6.4 ms, 13.4 ticks/s on the laptop with far zombies). Zombie AI scales well already (phase A 132 ms on 1 worker, 38 on 4, 17 on 15: ~8x on this 8-core laptop), so little left there. Forces pass for zombies on all cores (2026-12-02 night: forces 11 -> 5 ms), entity pass on all cores and half the garbage (2026-12-03 night): laptop, no profiler, 512 nightmare, far zombies **~25 ticks/s** (was 23.5). 2026-12-03 morning: **~27 ticks/s** default (state hash without garbage, CLife no-op updates skipped, typed body setters; garbage per tick 1.5 MB -> ~0.5 MB). Critical path per tick now: SetCamera before the logic ~7.5 ms (mod clock steps 4.5 + game scene pass 2.5), logic task ~22 ms (zombie phase A ~11-13, entity pass ~5.5, other ~4), physics ~12 ms (native ~5, forces ~5, positions ~2); ~5% of the time in GC (1.7 MB per tick; server GC would need the game's exe.config: ask the user). Left: (b) zombie AI: less work per zombie, (c2) sleep churn: solved. Far zombies already walk without a body (since 2026-12-03, TestFarZombiesNoBody, the user's approval), and on 2026-12-04 there were only ~25 sleeps and ~25 wakes per 300 ticks. Their bodiless steps run on all cores since 2026-12-04, (d) the clock steps (~5 ms). Not (explored and closed 2026-12-02): drawing apart from the tick; below 30 ticks/s extra frames only show the same game state again and cost ticks.
-- [ ] **In progress: our own build of the physics library** (2026-12-02, user: go; Zig 0.17.1 installed for this user). Found so far: Chipmunk 7 built with cpFloat = float (CP_USE_DOUBLES 0); Chipmunk 7.0.3 builds with Zig into a DLL in 20 s (source in C:Modsipmunk-src, outside the repo); the game's physics library is not loaded yet when the mod starts, so the mod can load its own first. Spec of the 44 wrapper functions written (local, C:Mods	oolspedumpwrapper-spec.md): Chipmunk 7.0.0 (source in C:Modsipmunk-srcChipmunk2D-Chipmunk-7.0.0) with a modified shape filter; the anti-tamper trap is not armed in our setup. Wrapper built and proven bit-identical to the original (ucrt math mode; harness local in C:Mods	oolsphyscompare). Loaded and redirected by the mod (OwnPhysics, ini OwnPhysics=true, off by default), lobby check in place. Crash solved (a patcher NOPs DXPhysicsNative.dll+0x13b3 by name; ours is TABMP-Physics.dll now); runs and stays in sync with OwnPhysics on. Next: bulk calls (positions and velocities after the step in one call; buffered velocity/force/mass setters flushed before the step), then measure; then maybe Chipmunk's spatial hash for the step. DXPhysicsNative.dll is open-source Chipmunk 7 (MIT) with a thin wrapper of ~40 functions (Body_*, Space_*; signatures in the engine's DXPhysicsNative imports). Build it ourselves from Chipmunk's source plus that wrapper (its constants read from the original for compatibility, nothing of theirs in the repo), load it from the mod folder before the game does, so the game folder stays as it is. Wins: bulk calls instead of one call per body (the "before the step" part, 12 ms, and the positions back), a spatial hash and Chipmunk's own sleeping, no crash on static bodies, Space_Dispose. Every PC runs the same DLL (shipped with the mod), so determinism holds; check against the original tick by tick.
-- [ ] **The user's 46-minute game zip does not replay** (2026-12-02, build-1810): REPLAY DESYNC AT TICK 30. That game started without a fresh physics space (fixed since: every level load starts one), so games from before that fix cannot be replayed exactly; new ones can.
-- [ ] **"Exit to desktop" hangs on the user's other PC** (user, 2026-12-02, and again 2026-12-10 via Feedback on build-20261210-0008: main menu after opening the multiplayer screen, wait until Windows says "not responding"). Cause (from code, no Exit: lines: the log is overwritten at the next start): the 15 s watchdog thread dies once ExitProcess starts, and Steam's native teardown (the 2026-11-29 dump) also hangs after only a Steam lobby search, while TerminateProcess ran only after a P2P session. Fix (2026-12-10): the window is hidden at Dispose, and the last ProcessExit handler (SteamNet's, or ExitWatchdog's) always ends the process with TerminateProcess. Next: the user confirms on the desktop PC; if it still hangs, the "Exit:" lines: the mod now keeps the previous run's log as TABMultiplayer.previous.log and Feedback attaches it, so a Feedback right after the restart carries them.
-- [ ] **Zombie phase uses only ~4 of 16 cores** (found 2026-12-02 with performance mode: halving the updated zombies saved only ~20% of the phase). Something in the game's zombie update contends (locks, shared caches) or the per-zombie fixed costs dominate. Profile per worker (time per zombie, waiting) before changing anything.
-- [ ] **Desync when the first zombie was engaged** (user, friend game 2026-12-02 09:25, build C3D76E955881, co-op 2 players, new map Frozen Highlands Giant 512, seed 564145604, infected medium). Lockstep DESYNC from tick 3540 on, every check after it. Client file: `runs\desync-20261202-092537-tick3540-p2.txt` (on the laptop, player 2); the host's p1 file is on the host PC. Debug logs were off. Possibly one of the two desync sources fixed on 2026-12-03 (a player with a window open skipped the level update; Shift orders read each PC's keyboard): check again in the next friend game. 2026-12-03 afternoon: a third, likelier cause fixed: the engine pathfinder remembered older searches, and with ParallelZombies that history differed per PC (4 windows of one replay drifted apart after 3,300-5,100 ticks, small zombie path differences; PathFinderReset).
-- [ ] **Low FPS on map 512** (user, 2026-12-02: ~30 fps solo on an i5 13600K, at max zombies and map size; the CPU had plenty of room left). Zombie AI on the GPU would not help: zombies cost ~6.6 ms per tick on 15 threads. Profile on this laptop, 2 windows, the friend game's map: ~20 ticks/s, 7 frames/s, only ~3.5 of 16 cores busy. Per tick: logic ~36 ms on one thread (physics ~13, mod clock step positions ~6 + sprites ~4.5, zombies ~6.6, recorder ~5 (debug only), state hash ~1.4), drawing ~16 ms. Done 2026-12-02: sprites 4.4 -> 1.5 ms (pulled check only where it acts). User's 13600K log, solo 512: medium (18,867 zombies) 30 ticks/s at ~30 fps (each drawn frame waits for its tick); nightmare (52,445 zombies, zombies 15 ms) ~14 ticks/s, ~8 with debug logs. Done 2026-12-02 (see changelog): frame budget for catch-up, same-cell positions on all cores, plain deferring prefixes. Solo nightmare now ~11 ticks/s; per tick still: physics native step ~26 ms, zombies phase A ~16 ms, physics before the step ~7 ms, drawing. Also done: lockstep hash 1.6 -> 0.2 ms (2 windows), angle diagnostics only when used. Looked at and left: (5) the zombie update (idle zombies already do little per tick; skipping more needs proof per component), physics before the step on all cores (native body calls from many threads, the DLL is closed: ~7 ms, risky). Researched and dropped (2026-12-02): (A) freezing idle bodies in the native step: on solo nightmare ~70% of the bodies are at rest, but only ~14% touch nothing (and almost none have nothing within 2 cells): zombies stand in crowds. Freezing only the loose ones would save a few ms of ~24 at high risk (closed DLL: mass and contact cache on a type switch); freezing touching ones changes the pushing (gameplay). Profiler census "A: ..." kept. Open: (1b) a tick spread over several frames, (7) GC and drawing. Not: solo-only shortcuts (user: everything must keep working in multiplayer).
+## 나중
 
-- [ ] **Rare desync: a dead unit's command** (found 2026-12-01 23:41, fuzz on alphabeta12 with bots, latency and a slow window 2). Lockstep DESYNC at ticks 1620-1740: one dead SoldierRegular (life 0) had command Chase on the host and Travel on the client; everything else equal (the recorder saw no difference); gone once the body was removed. Both PCs had the same orders. Not seen again in the repeat. Files: `runs\desync-20261201-234150-tick1620-p1/p2.txt`, logs in `runs\_logs\20261201-234014-batch1`. Suspect: an order to a unit that dies in the same tick, or its AI's last chase. 2026-12-03 night: not seen in 3 fuzz runs of 2400 ticks (bots every 300 ms with Shift orders, latency, slow window 2): all identical. Two desync causes fixed that night (a modal window skipped the level update; Shift orders read each PC's keyboard) may have been it. Or the pathfinder history (fixed 2026-12-03 afternoon, PathFinderReset). **2026-12-04: fix landed and tested (frame order, e14f440); confirm in the next friend game**: likely the frame-order bug (dead units are removed through the start-frame queue, which a stalled PC ran before the orders); see the frame-order row in the changelog. Proof: the stall test (TestStallInstance2Every) on the old and the new order.
+- [ ] 인게임 피드백용 우리 디스코드 웹훅 (지금은 꺼짐)
 
+## 결정 기록
 
-
-
-- [ ] **Log noise: "Unseeded global random" while applying orders is harmless** (testing agent 2026-12-04; cleared up by the TABMP comparison). The draw is the order's voice line: `SetDistributedPositionTargetToUnits` → `PlayUnitVoiceSoft` → `SysSoundSystem.GetNextSoundIndex` → `Disorder()`. Sound only, and it must stay off the seeded stream (voices play only for the local player). `GlobalPatch` (SimRandom.cs ~330) calls `NoteUnseeded` even inside presentation scope; skip it there.
-- [ ] **Desync after a building upgrade** (user, 2026-12-03): Chase was found (control groups, fixed); the upgrade report is still open. Check the evening's other desync segments (replays in W:De MODS map man!) for upgrades. **2026-12-04: fix landed and tested (frame order, e14f440); confirm in the next friend game.** Segment 193905: desync at 6870, 25 ticks after "Upgrade - WallStone" on 91 walls (spent until out of resources); 193339 and 200153: ~300 ticks after house upgrades finished. Cause: the frame-order bug (orders before the start-frame queue only on a PC that did not wait for input). Fix: [queue][economy totals][orders][queue again] on every PC.
-- [ ] **Teammates' ghosts: building picture and look** (ghosts landed and tested 2026-12-04: cells and a pulsing outline in the placer's colour above buildings, label "<name> (Pn)", shown while paused, cleared on apply/refusal/reload, never in versus; 4 test rounds, sync and replays fine). Left: (1) the building sprite: atlas frame 0 is created ('picture 1' in the log, visible, opacity 0.6) but nothing shows on screen (StoneHouse, ShockingTower): maybe an empty first frame, a texture never loaded for an undrawn template, or scene vs world coordinates; gates have no sprite (correct). (2) A green teammate's tiles still look like the game's own green cursor; the label helps; maybe other tile art. (3) Try in the next friend game.
-- [ ] **Old PC: Steam Cloud conflict.** Steam waited on a "cloudconflict" dialog there (test saves). Tests now save into `Saves.tests` (not synced), so it should not come back. On the old PC, keep the local files if Steam asks.
-
-- [ ] **Multiplayer menu, Find page: the hint next to Refresh/Join is cut off** ("No games found yet. Host one (Steam lobby: Public, so a", screenshot 2026-12-04, 1920x1080). Wrap it or shorten it.
-- [ ] **Test the live client logs** (Claude, 2026-12-06; [Net/LiveLog.cs](src/TABMultiplayer/Net/LiveLog.cs), not built or tested yet): build; two windows over LAN with `LiveLogFolder=<a temp folder>` in window 1's ini: `merged.log` and `player2-*\TABMultiplayer.log` grow every ~5 s during the game, merged.log is in the host's game zip, a killed client window (`Kill`) leaves its log up to the last 5 s; a desync sends the recording into the player folder. Screenshot Options > Multiplayer: the new "Live logs to" field must fit under "Copy game zips to". Then with W: on the user's PCs.
-
-## Ideas from the comparison with other mods (2026-12-04)
-
-Three research agents compared [TABMP](https://github.com/Tanaille/TABMultiplayer) (Tanaille, MIT) with our code.
-Ideas only so far; if code is adapted, say so in a comment and keep THIRD-PARTY-NOTICES.md current. The two desync
-suspects are under Now. Most valuable first:
-
-- [ ] **Full field dump from both PCs on a desync** (diagnosis). At the first mismatch both PCs dump every field of every shared entity 20 ticks later; the client sends its dump packed; a diff lists the fields that differ most, ignoring UI noise. TABMP: `TABMP.MP/Session.cs:2091` (DesyncDetected), `TABMP.Sim/StateDump.cs:134`, `Diff` line 242. Ours writes only position, angle, life, command, queue, owner (`Net/Lockstep.cs` WriteDetail); EntityProbe has most of the field walk. Also put all primitive ZXLevelState fields and a hash of the noise grid in the desync header. Medium. Would have shown the target and behaviour data of the dead unit's Chase/Travel desync.
-- [ ] **A cheap hash every tick** next to the full hash every 30 ticks (draw counters, colony stocks), so the first differing tick is exact. TABMP exchanges one every tick (`Session.cs:1911`). Measure the cost on 512 nightmare first. Small.
-- [ ] **Adaptive input delay: react to stalls.** TABMP `TABMP.MP/AutoDelay.cs`: 90th percentile of the last 20 round trips (ping every 500 ms), +1 bonus tick when the partner reports waits over 50 ms (at most 4, each decays after 15 s), ignores the first 5 s and every resync. Ours (`Net/Lockstep.cs` AdaptDelay) smooths the round trip every 2 s plus 50 ms and never sees stalls; our LAG message already carries a per-player "missing" flag to drive a bonus tick. Small.
-- [ ] **Zombie phase on dedicated worker threads** instead of `Parallel.For` on the shared thread pool (TABMP `TABMP.Sim/TilePhase.cs:153-296`: long-lived AboveNormal threads, 0.5 ms spin then Monitor wait, Interlocked job index). The pool is shared with drawing; could explain "~4 of 16 cores". Measure with StackSampler first. Small to medium.
-- [ ] **Zombie scaling for big maps (user decision).** TABMP `TABMP.MP/ZombieScale.cs`: villages/giants/mutants scale with the map area; beyond 128 cells from the colony a zombie cell is kept with chance (128/d)^6; the distances where strong zombie types start grow with the map. Would give 512 roughly 1.5x a normal map's zombies instead of 4x. User chose full density on 512 before (2026-12-01); offer it as a lobby option?
-- [ ] **Show where teammates' orders land**: the game's own order marker recoloured to the player (TABMP `TABMP.MP/OrderMarkers.cs`). Display only. Small.
-- [ ] **Play our own order's marker and voice at the click**, not 133-667 ms later when lockstep applies it (TABMP `TABMP.MP/Feedback.cs`; we have the suppress patches in `Settlements/Alerts.cs`). Check the voice pick uses the unseeded random only. Medium.
-- [ ] **Client reconnects by itself** (retry the last host for ~60 s) and a **goodbye message with a reason** on exit (TABMP `Session.cs:823-966, 1473`). Medium.
-- [ ] **Scrub personal data from the game zip** (user folder, user/PC name, public IPs, Steam IDs) before friends attach it to a public issue (TABMP launcher `MainForm.cs:2764 Scrub`). Small.
-- [ ] Ghost building picture: TABMP draws no picture at all, only copies of the cursor tile (`TABMP.MP/Ghosts.cs:268-340`, `ImageAreaFactor` set too). Try parenting our picture like the tiles, or drop it.
-- [ ] Later, large: per-key random streams (TABMP restarts the stream from (seed, tick, entity/command/system) before every update, `TABMP.Sim/SimContext.cs:232`), so an extra draw stays inside one entity; prerequisite for repairing a desync in place (TABMP `TABMP.MP/Repair.cs`) and for parallel active zombies by map tiles (`Driver.cs:797-966`). Two-player lockstep without the host relay halves the input delay (`TABMP.MP/Lockstep.cs`), high risk.
-- [ ] **Compatibility with the Workshop "TAB Optimization Patch"** (ddolddolddol-e, item 3832849575, ~530 subscribers, a TABModLoader mod): it replaces the physics with a multi-core rebuild of Chipmunk 7.0.0 and changes zombie target search and the energy grid. A player who has it subscribed would run other physics than the others: detect it (Mods folder, `%APPDATA%\TABPerf`) and refuse or warn in the lobby. Also look at its approach for our own physics library (0.7-1.4 s per physics step to 0.014-0.037 s with 30-50k zombies, it claims).
-
-## Next friend game (things to try for real)
-
-- [ ] Build **The Great Telescope ("The Silent Beholder")** in co-op: both players get the whole map at once and the game stays in sync (fixed 2026-12-06; in versus only the builder sees it).
-- [ ] Build a **wonder** in co-op (2026-12-06): only the builder gets the big "Wonder Completed" window; the army buttons at the bottom right, F2 and Ctrl+number groups show and take only your own units.
-- [ ] Start on a **new map** from the lobby (theme, duration, infected).
-- [ ] **Save and Exit**, then continue the game later from the lobby.
-- [ ] Deliberately **cancel a training** through the queue icon (fixed; check over Steam).
-- [ ] **Minimap orders** (right click on the minimap). Never tested with a real other player.
-- [ ] **Shift building** (several buildings in a row) after the UI fix.
-- [ ] Esc menu during a session (the game keeps running).
-- [ ] Look at the **ping line** over the internet (ms, orange/red, "waiting for").
-- [ ] **Save (keep playing)** in the host's Esc menu, then continue that save later.
-- [ ] **Adaptive input delay** over the internet: the status line shows "delay … ms" when the ping needs more than 133 ms. Does the game stay at full speed, and do orders feel OK?
-- [ ] **Catch-up** with a slower PC: the log line "DeterministicClock: N catch-up ticks" shows it working. Does the game stay at full speed for everyone?
-- [ ] **Chat in the game:** Enter opens a line, Enter sends. Readable? (Enter no longer jumps to the Command Center in multiplayer.)
-- [ ] **Steam friends list** (rich presence): friends see "In a co-op lobby (2/4)" or "Playing co-op (2 players)", grouped as one party. Not tested yet: needs a real Steam lobby.
-- [ ] **One skull per horde** (2026-12-06): in co-op a day horde shows a skull per settlement on the minimap. Do they follow their hordes, and is it clear which horde goes where? In versus: is a horde heading for the other settlement hidden outside the own vision?
-- [ ] **Map ping:** Alt+click on the map and on the minimap. Do the others see the pulse and the line "X pinged the map"?
-- [ ] **Build check:** one player on an older mod version must see "Different mod version" (step 7 of [docs/steam-test.md](docs/steam-test.md)).
-
-## Playability over the internet (phase A)
-
-- [ ] **/resync in a real game** (built 2026-12-01): after an OUT OF SYNC message the host types /resync; everyone reloads the host's save. Check over Steam (bigger saves, slower links).
-- [ ] **Reconnect in a real game** (built 2026-12-01): a player who lost the connection joins again (Steam: Join game in the friends list; the host re-opens the Steam lobby for it); 3 s later everyone reloads the host's save with them in it. Check over Steam: does "Join game" show up while the host is in a game?
-
-## Lobby (phase B, remaining)
-
-- [ ] Lobby map preview (built 2026-12-01): a schematic of the map with a coloured dot per settlement start. A picture of the real terrain would need the map generated in the menu (seconds, and the generator's seeded state); later, if wanted.
-
-## Every player their own colony (phase C)
-
-User's decisions (2026-12-01): a player has an own settlement or shares one with others; own settlement = own Command Center, economy, army and research; shared settlement = everything shared.
-
-Research and plan: [docs/phase-c-settlements.md](docs/phase-c-settlements.md) (steps C1–C9).
-
-The host chooses the game mode in the lobby: One settlement (the shared colony, the default), Co-op or Versus.
-
-User's wishes (2026-12-01, afternoon), most urgent first:
-
-- [ ] **Big maps at full zombie density: check in a real game** (one window per PC). Built 2026-12-01: zombies on all cores (deterministic), parallel clock step, recorder checksum and physics positions, drawing next to the logic. Measured with one window, map 512: 100% zombies 28 ticks/s at ~10 frames/s, default density 30 ticks/s at ~58 frames/s. Left at 100%: a drawn frame costs ~50 ms (clock step ~8, logic ~14, physics ~9, drawing ~12). Research and numbers: [docs/parallel-zombies.md](docs/parallel-zombies.md).
-- [ ] Equal start in a real game: do the topped-up resource patches (3x3 blocks of stone, iron, gold, trees) look acceptable? Gold near the first Command Center is often scarce on its own (the game keeps minerals away from it).
-- [ ] Versus in a real game: the own fog of war (built 2026-12-01: minimap, world overlay, enemy units hidden outside the own vision); check that area damage (Thanatos, Lucifer, grenades) hurts the other settlement and never the own one (built 2026-12-01, not seen yet); do the corner starts feel right?
-- [ ] **Unit colours, later (user, 2026-12-01):** blue and green troops are still hard to tell apart. The game's shader only changes the hue and keeps brightness, so blue comes out dark; a brightness boost made blue look pale/ghostly. Ideas: other hues, a coloured ring or banner, boost only the replaced pixels. Screenshot helper: `TestGatherAtTick=150;TestStartDistance=30`.
-- [ ] Energy grids per settlement in a real game: the overlay while placing a building shows the own grid in the game's style and the other settlements' areas in their colour (UI/EnergyOverlays.cs, 2026-12-06); check it looks right and is readable on every map theme (own cell picture in the settlement colour, opacity 0.7; screenshot 2026-12-06 on a new co-op map looks clear).
-- [ ] Settlement colours (user's eyes): units change their accent colour (Rangers' hoods, Soldiers' vests); buildings change their green parts (hue ~90-150 degrees, e.g. the warehouse roof) to the settlement colour, other colours stay (built 2026-12-01; screenshot helper `TestColorAllSettlement=1` on alphabeta12). Is the veteran chevron the right size?
-- [ ] Mayor window in a real game: the vote messages ("X voted for Y (1/2)") and the 60 s limit. Sound of the game's own mayor window is not played.
-- [ ] Sending resources in a real game: with the own market selected, a panel above the command bar shows buttons per resource and ally (100, Shift 500; 10% is lost). Built and tested through lockstep (2026-12-01); the panel itself was not seen yet (test maps have no market): position, size, readability.
-- [ ] Input handled at frame start sees the own settlement, but the network orders of that frame run just before it; check in a real game that build buttons and "not enough resources" messages always match the own stock.
-- [ ] A disconnected player's colony stays without orders until they reconnect. User's decision.
-
-## Maps and modes (phase D)
-
-- [ ] End screen in a real game (built 2026-12-01): the table of players replaces the game's four numbers. Readable? "Killed" counts a zombie for the settlement whose start is nearest where it fell (the game does not record who killed it).
-- [ ] Maps from the game's editor (later).
-
-## Extras (phase E)
-
-
-- [ ] Replays: a button in the multiplayer menu to pick and watch a replay (built 2026-12-01 with the ini key `PlayReplay`); faster playback.
-- [ ] Host migration when the host leaves (complex, later).
-
-## Housekeeping
-
-- [ ] Keep this list current: add every new problem or wish, and remove what is done (it then goes to the changelog).
-
-## Before a public release (beyond friends)
-- [ ] **Run without an external mod loader** (user wish, 2026-12-04: "mooi als wij het niet hoeven doen met een externe modloader"). How the others do it: TABCoopMod replaces `TheyAreBillions.exe.config` (.NET AppDomainManager, loads its DLL into the vanilla exe); TABMP has its own launcher that extracts DXVision from the player's exe and weaves hooks in with Mono.Cecil, plus a name map per game build. The catch: our code uses the readable names of the loader's rebuilt engine and game; the vanilla exe is obfuscated (Eazfuscator) and encrypts its engine DLLs, so every patched member needs a name map, and Steam's integrity check and a game update change things. Also, without the loader the Workshop auto-install above is gone. Research first: count our patched members, check whether the vanilla 1.0.14.x names match the loader's per build, and estimate. Decide with the user.
-
-- [ ] **Sign the mod DLL** so Windows Smart App Control does not block it. For now we assume players have Smart App Control off (user, 2026-11-30). This PC has it on: it blocks unknown unsigned DLLs, also our releases (seen 2026-11-30). `tools/deploy.ps1` rebuilds until a build is accepted, and the test scripts and `release.ps1` refuse a blocked DLL.
-  - Advice: Certum "Open Source Code Signing" (about €30–70/year, for individuals, identity check once, cloud signing via SimplySign); signing then goes into `release.ps1`. Alternatives: SignPath Foundation (free for open source, builds via GitHub Actions), a normal OV certificate (€200–400/year). Check prices and conditions first.
-  - Signing does not cover TABModLoader (someone else's exe).
-  - Never load the DLL in a way that bypasses the check (e.g. from memory): that is evading a security feature.
+| 날짜 | 누가 | 내용 |
+|---|---|---|
+| 2026-12-10 | 사용자 | patatties/TABMultiplayer를 기반으로 한다 (Tanaille판은 스팀 초대 없음, 독립 기지 2개, 맵 362까지라 제외) |
+| 2026-12-10 | 사용자 | 맵 크기는 512 × 512 |
+| 2026-12-10 | 사용자 | 모드 이름 "They Hunger", 공개 저장소 podbvz11-ui/They-Hunger |
+| 2026-12-10 | 사용자 | 게임 창 테스트는 시간 상관없이 돌려도 된다 |
+| 2026-12-10 | 사용자 | **협동 모드가 아니다.** 각 플레이어가 각자의 지형(구역)에서 따로 막는 모드다 |
+| 2026-12-10 | 사용자 | 시작 유닛이 맵 가운데에서 생성 → 원하는 명당으로 이동해 본부 건설 (유닛은 사라짐) |
+| 2026-12-10 | 사용자 | 좀비는 맵 가장자리가 아니라 맵 가운데 좀비 기지에서 생성 |
+| 2026-12-10 | 사용자 | 승패 없음: 본부가 부서진 사람만 탈락, 전원 탈락 또는 정해진 날짜까지 버티면 종료 |
+| 2026-12-10 | 사용자 | 플레이어끼리 영향 없음. 웨이브는 공평하게, 탈락자 쪽 좀비는 다른 본부로 |
+| 2026-12-10 | 사용자 | 명당은 여러 개(맵 곳곳), 크기는 적당히, 지형이 모두 같을 필요는 없음 |
+| 2026-12-10 | 사용자 | **맵은 게임 내장 에디터로 만든 고정 맵 하나만 사용.** 방을 만들고 시작하면 별도 설정 없이 항상 그 맵으로 시작 |
+| 2026-12-10 | 사용자 | 탈락하면 그 플레이어의 건물과 유닛을 모두 없앤다 |
+| 2026-12-10 | 사용자 | 좀비 기지는 일단 무적 |
+| 2026-12-10 | 사용자 | 날짜별 웨이브가 아니라 데이헝거처럼 좀비가 계속 생성되어 공격해 오는 방식 |
+| 2026-12-10 | 사용자 | 경제는 A(자원 농축) + B(업그레이드 성장). 식량과 집도 B로 성장 |
+| 2026-12-10 | 사용자 | 맵은 사용자가 준 데이헝거식 구획 그림과 같은 구조, 명당 수와 크기도 그림에 맞춤 |
+| 2026-12-10 | 사용자 | 경제 수치와 좀비 밸런스는 Claude가 정함 → 설계 문서 6절 (A 4배, B 5레벨 최대 3배, 비용 건설비 × 레벨) |
+| 2026-12-10 | 사용자 | 작은 명당(사방이 막힌 공간 기준)은 옆 방과 합치거나 없앤다 |
+| 2026-12-10 | 사용자 | 게임/에디터 실행 시 뜨는 확인 창을 사용자가 누르지 않게 → `tools/run-editor.ps1`은 SteamAppId 환경 변수로 직접 실행 |
+| 2026-12-11 | 사용자 | TABHelper는 멀티플레이 중 끈다 (선택지 1번) |
+| 2026-12-11 | 사용자 | 집(텐트, 나무집, 석조집)의 "골드 생산량 업그레이드" 같은 업그레이드를 하면 일꾼도 같이 늘어난다 → 경제 B의 집 레벨로 구현 |
+| 2026-12-10 | Claude | 원작 병합을 쉽게 하려고 네임스페이스와 프로젝트 폴더는 원작 이름 유지, 동작에 쓰이는 이름만 변경 |
+| 2026-12-10 | Claude | 원작자 디스코드로 가는 인게임 피드백을 제거 (우리 웹훅 생기기 전까지 꺼 둠) |
+| 2026-12-10 | Claude | 실험: 에디터 패치로 512 맵 생성/저장/레벨 생성/다시 읽기 모두 성공. 빌드 가능 구역(빨간 네모)은 화면 기준 298×298, 약 12만 5천 칸 (바닐라 256 맵은 148×148, 약 3만 1천 칸: 약 4배) |
+| 2026-12-10 | Claude | 실험: 256 맵 4개 → 512 합치기는 기술적으로 성공(지형 7개 층 + 엔티티 좌표 이동). 다만 사분면이 화면에서 위/왼쪽/오른쪽/아래 마름모로 놓여 각 맵의 바깥쪽 끝(약 1/4)이 빌드 가능 구역 밖으로 나가고, 각 256 맵의 가장자리(원래 못 쓰는 테두리)가 512 맵 한가운데 십자 모양으로 모임 → 512에서 직접 그리는 방식(B)을 권장 |
+| 2026-12-11 | Claude | 간헐적 로딩 멈춤(두 창 로드 약 7판에 1판, CPU 0%의 교착) 수정: 레벨 로드 중에는 메인 스레드가 그리지 않고 로드가 맡긴 일(시작/끝 프레임 큐)만 처리, 2초에 한 번만 그림 (`Determinism/LoadDrawPause.cs`, ini `DrawDuringLoad=true`로 끔). 로드도 빨라짐 (두 창 테스트 한 판 약 55초) |
+| 2026-12-11 | 사용자 | 명당과 입구를 칸 방향(화면에서 45도)으로 돌려 건물이 딱 맞게 지어지게 한다. 명당은 규칙적일 필요 없이 제각각, 빈 공간도 최대한 명당으로 |
+| 2026-12-11 | Claude | 그림을 돌리는 대신 칸 공간에서 맵을 새로 생성 (빌드 구역이 칸 공간에서는 45도 돌아간 직사각형이라 그림을 그대로 돌릴 수 없음). 벽 두께 2칸, 입구 4칸, 통로 8칸, 십자 통로 12칸 |
+| 2026-12-11 | 사용자 | 집 레벨업은 제한 없이 무한정 (건물을 더 지어 얻는 자원에는 한계가 있어 레벨업이 그 한계를 넘는 유일한 방법). 비용은 건설비 × 현재 레벨, 효과는 레벨마다 +0.5배 |
+| 2026-12-11 | Claude | 리싱크·재접속 버그 수정: 다시 불러오기를 시작하면 정착지 표가 먼저 비워지는데, 새 레벨이 뜨기 전 몇 프레임 동안 옛 레벨에서 "시작 유닛이 본부 없이 죽음"으로 판정해 게임을 끝내고 불러올 세이브까지 지웠음 (They Hunger 맵에서만). 새 레벨이 뜰 때까지 판정을 멈춤 (`Settlements.AwaitingLoad`). 리싱크·재접속 후 게임 유지, 집 레벨 유지 확인 |
+| 2026-12-11 | 사용자 | 시야는 명당 지형은 보이고 안 보는 곳의 좀비는 숨김. 경제 A·B 수치는 Claude가 정하고 좀비는 경제에 맞춤. 모든 레벨업은 유저마다 따로. 혼자 하는 게임도 세이브 정상. 시작은 본부로 변하는 유닛 1기 |
+| 2026-12-11 | Claude | 경제 A: 자원 칸 ×4. 경제 B: 모든 경제 건물(본부 제외) 레벨마다 기본값 +0.5배, 비용 건설비 × 레벨, 제한 없음. 수치는 ini가 아니라 코드 상수 (PC마다 다르면 동기화 오류). They Hunger에서는 자원 보내기 끔 (정착지마다 자기 경제). 웨이브 성장 상한을 올려 약 100일까지 커지게 함 |
+| 2026-12-11 | 사용자 | 웨이브는 5일부터 12시간마다, 10일마다 보스 웨이브, 여러 좀비 종류. 수와 체력을 함께 키움. 벽 강화(내구도와 수리 속도). 좀비가 옆에 있어도 수리. 같은 종류 건물은 레벨 공유, 유닛 강화 추가(종류마다 다르게), 업그레이드는 유저마다 따로. 레벨업 버튼에 효과 표시. 입구 벽 체력바 항상 표시. 시장 선택 없앰 |
+| 2026-12-11 | Claude | 체력 증가는 게임의 공유 매개변수 대신 받는 피해를 나누는 방식 (좀비, 벽, 병사 모두 `CLife.ComputeAppliedDamage` 한 곳). 벽 단계 +50%, 좀비 5일부터 하루 +3%, 유닛 종류별 단계표. 시장은 레벨 스위치(`AllowMayors`)를 꺼서 게임 자체 선택과 우리 투표 모두 멈춤 |
+| 2026-12-11 | 사용자 | 게임 끝과 웨이브 정보 표시를 함께 진행. 이 모드에서 안 쓰는 건물과 목재공방·석재공방·주조소의 안 쓰는 연구를 없앰. 집은 텐트만 (나무집·석조집도 안 쓰는 건물) |
+| 2026-12-11 | Claude | 최종 웨이브 100일, 그 뒤 12시간 버티면 생존 (게임의 FinalSwarm은 맵의 좀비가 모두 죽어야 끝나서 쓰지 않음). 숨김: 나무집, 석조집, 어부의 집, 침묵의 탐망기와 그 연구. 남김: 테슬라 타워(명당 밖 건설), 여관(용병이 옴), 다른 불가사의, 시장(교역) |
+| 2026-12-11 | 사용자 | 로비 설정에 최종일, 좀비 체력 증가율, 웨이브 규모 배율 추가. 게임에서 안 쓰는 키를 누르면 벽짓살 규칙 표시. 웨이브 밸런스는 Claude가 임시로 정하고 사용자가 테스트 후 조정 |
+| 2026-12-11 | Claude | 규칙 키는 F1. 선택지: 최종일 50/75/100/150/200 (기본 100), 체력 하루 +0~5% (기본 3), 규모 x0.5/0.75/1/1.25/1.5/2/3 (기본 x1). 웨이브 일정은 최종일의 비율 (짧은 게임도 같은 흐름), 첫 보스는 10일 이후. 이어하기는 세이브의 규칙 |
+| 2026-12-11 | 사용자 | 테스트 피드백: 시작 금 300·인구 50·식량 80·저장 300·레인저 6, 풍차 레벨업(발전된 풍차 삭제), 레벨업·강화에 식량 소비 없음, 강화 버튼을 아래 명령 칸으로, 건물 간격 제한 삭제, 적 근처 건설, 웨이브가 명당까지 오게, Ctrl+F10 개발자 모드, 초기 보스 웨이브에 거대 좀비 빼기, 걷는 좀비는 없애지 말고 뛰는 좀비 속도로, Alt 한 번에 체력바 토글 |
+| 2026-12-11 | Claude | 걷는 웨이브 좀비 속도 = 일꾼 좀비 뛰기 속도 1.75 (거대·변이체는 원래 속도). 보스 거대는 최종일 30%이면서 셋째 보스 웨이브부터, 그 전에는 일꾼 좀비 16마리 추가. 개발자 모드는 lockstep 명령이라 멀티플레이에서도 동기화, 여럿이면 방장만. 개발자 모드 효과(저장·공급 추가, 무적)는 세이브에 남지 않음 |
+| 2026-12-11 | 사용자 | 업그레이드 비용은 건물·유닛 수와 상관없이 일정. 일반 웨이브 3시간마다. 좀비 체력 증가를 화면에 표시. 미니맵 다음 보스 날짜를 정확히. 중후반 일반 웨이브에도 특수 좀비, 보스 웨이브는 특수 좀비와 좀비 수를 더. 일반 웨이브 음악 없음 |
+| 2026-12-11 | Claude | 같은 종류에 비용이 다른 건물(집)은 가장 싼 건물 기준. 보스 웨이브 약 65마리, 보스 거대 2, 보스 변이체 1~2, 일반 웨이브 거대 12시간마다(35%), 변이체 하루 한 번(60%). 보스·최종 웨이브 음악은 유지. 웨이브당 좀비 수는 그대로라 하루 좀비 양은 4배: 플레이 테스트로 조정 |
+| 2026-12-11 | 사용자 | 방 설정 글씨 잘림 수정. 모든 업그레이드를 건물·유닛 정보에. 업그레이드 배율 조금 낮춤. 좀비 체력은 2일마다, 오름폭도 점점 크게. 게임 음악 전부 없앰. 발전된 채석장·농장·풍차, 발전소 연구 삭제. 석유 자리 명당마다 1곳 더. 30일부터 일반 웨이브에 변이체, 그다음 거대 좀비. 10~30일이 쉬웠음: 중간 난이도를 채움. 석유가 드는 레벨업은 석유 80% 줄임 |
+| 2026-12-11 | Claude | 배율: 건물·벽 단계 +40%, 유닛 표는 4/5. 체력: 2일마다 단계, i번째 단계 +기본값 × (2 + 4(i−1)/최종일)% (기본 3이면 30일 203%, 100일 547%). 음악은 Music 폴더의 소리를 게임 중 막음 (메뉴 음악은 유지). 일반 웨이브 변이체 30%, 거대 40%, 둘 다 하루 1마리에서 최종일 3마리. 중반: 강한 좀비를 앞당기고(8/12/18%) 무리(10%부터)와 정예(20%부터)를 3시간마다 추가, 이 둘은 30%·40%에서 더 늘지 않음. 석유 비용 1/5 올림 |
+| 2026-12-12 | 사용자 | 농장 레벨업 식량 버그 수정. 일반 웨이브 변이체 20일부터. 날이 갈수록 뚱보(15일)·변이체(25일)·거대(30일) 더. 방설정에 자원 획득량 낮추기, 웨이브 좀비 수와 체력 배율 더 높은 선택지 |
+| 2026-12-12 | Claude | 일정은 최종일 비율(15·20·25·30%). 자원 배율 x0.5·0.6·0.7·0.8·0.9는 수입만 줄임 (식량·일꾼까지 줄이면 집이 굶음). 체력 +6·8·10, 웨이브 x4·x5. 기존 세이브는 예전 웨이브 일정 유지 |
+| 2026-12-12 | 사용자 | 유닛 강화를 카드 뽑기로 바꿈 (본부 버튼, 카드 3장, 유닛 종류는 무작위). 뽑기는 금만, 뽑을수록 비쌈. 리롤은 나무·돌·철·석유, 리롤할수록 비싸고 카드를 고르면 초기화. 기존 유닛 레벨업은 인게임에서만 없애고 기능은 보관. 등급 6가지(커먼 흰색 ~ 레전더리 빨강), 능력치는 공격·공격 속도·사거리(사거리는 아주 드물게). 체력 없음. 선택 중 게임은 멈추지 않아도 됨. 카드 창은 시장 선택 창 활용 |
+| 2026-12-12 | Claude | 카드 확률·값·비용은 위 표 (플레이로 조정). 사거리는 종류마다 최대 30% (칸 단위라 레인저 6칸은 +1칸). 카드 효과는 그 정착지의 그 종류 전체에 즉시 |
+| 2026-12-12 | 사용자 | 자원 배율(x0.5 등)을 켜면 표시된 생산량보다 적게 들어오는 문제 수정. 표시되는 생산량(상단 바, 건물 정보)도 배율이 적용된 값이어야 함 |
+| 2026-12-12 | Claude | 배율을 들어오는 순간이 아니라 건물 생산량 자체에 적용 (표시, 설치 미리보기, 실제 수입이 같은 값). 그 결과 유지비는 배율로 줄지 않음 (예전에는 본부 순수입 전체에 배율이 걸려 유지비도 같이 줄었음) |
+| 2026-12-12 | 사용자 | 본부 건설 후 처음 자원에 돌 20 추가 |
+| 2026-12-12 | 사용자 | 최고 난이도에서 초반에 입구가 너무 빨리 뚫림. 시스템 전체를 바꾸면 낮은 난이도가 쉬워지므로 어려운 방만: 초반 적응 기간(1번)과 벽 시작 레벨(4번)을 같이 적용 |
+| 2026-12-12 | Claude | 적응 기간 = 최종일의 25% (50일 게임 13일, 100일 25일). 웨이브 규모의 x1 초과분과 좀비 체력의 +3 초과분이 0일 0%에서 적응 기간 끝에 100%로 오름. 벽 시작 레벨: 웨이브 x1.5·x2는 2단계(140%), x3 이상은 3단계(180%). 기본 이하 설정은 그대로. 화면 위 웨이브 줄에 적응 중의 웨이브 규모 표시 |
+| 2026-12-12 | 사용자 | 카드 선택 창이 잘려 보이는 곳이 많음. 크기를 조정해서 잘리지 않게 |
+| 2026-12-12 | 사용자 | 최대 인원 늘리기 (4 → 8). 테스트는 사용자가 나중에 한 번에 |
+| 2026-12-12 | Claude | `Lockstep.MaxPlayers` 8, 프로토콜 5 (옛 빌드와 섞이지 않음). 색 8개 (청록·주황·분홍·하양 추가, 빨강은 좀비), 로비 8줄(줄 간격 21), 화면 위 플레이어 줄은 5명부터 두 줄(웨이브 줄은 그 아래로), 대전 새 맵의 5~8번 시작 위치는 모서리 사이. They Hunger 맵 시작 위치는 원래 8곳. 테스트 설정 AutoSessionPlayers/NetPlayers 상한도 8. 이 PC(16GB)는 8창이 무리라 5창 테스트: 정착지 5개, 900틱 10쌍 모두 동일 |
+| 2026-12-12 | 사용자 | 좀비가 쌓이면 솔로에서도 프레임 드랍. 멀티에서는 더 심할 것 |
+| 2026-12-12 | Claude | 원인: 벽 앞 좀비의 길찾기(FlowFields)가 막힌 목표마다 맵 전체 다익스트라(약 27ms)를 틱에 2~3번 새로 계산. 사용자 세이브(10일, 좀비 900, 활동 300)에서 초당 7~11틱. 필드를 그 좀비의 칸이 확정될 때까지만 펼치게 바꿈(결과는 전체 계산과 같음: 이전 코드와 1500틱 상태 해시 일치). 길찾기 300틱당 16~21초 → 0.15초, 솔로·두 창 모두 초당 30틱 |
+| 2026-12-12 | Claude | 메시지 창은 카드 3장에 좁고 틀이 가로로 늘어나지 않아 큰 창으로 바꿈. 선택 버튼은 각 카드 아래, 리롤·나중에는 창 아래 버튼 줄. 1280x720에서 모두 창 안에 들어오는 것 확인 |

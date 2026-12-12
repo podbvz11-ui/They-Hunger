@@ -79,7 +79,7 @@ namespace TABMultiplayer
                 try
                 {
                     if (!File.Exists(filename) || new FileInfo(filename).Length == 0) return;
-                    string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TABMultiplayer");
+                    string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TheyHunger");
                     Directory.CreateDirectory(dir);
                     string copy = Path.Combine(dir, Path.GetFileNameWithoutExtension(filename) + Instance.FileSuffix + ".dxgal");
                     var src = new FileInfo(filename);

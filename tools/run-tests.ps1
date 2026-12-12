@@ -1,7 +1,7 @@
 # Unattended determinism test. Starts the game in batches; the mod's AutoRun loads the savegame,
 # unpauses, records and closes the game. With -Parallel N each batch runs N instances at the same time
 # (each instance claims its own slot, log, savegame copy and run folder).
-# Requires in Mods\TABMultiplayer\TABMultiplayer.ini:
+# Requires in Mods\TheyHunger\TheyHunger.ini:
 #   AutoRun = <savegame>, RestoreSaveOnStart = <savegame>,
 #   ModeSequence = one entry per batch (each instance keeps its own progress), e.g. MP,MP
 # Resets the ModeSequence state, moves old runs aside, and compares all new runs pairwise.
@@ -32,7 +32,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 foreach ($kv in ($Env -split ";" | Where-Object { $_.Trim() })) { $k, $v = $kv -split "=", 2; Set-Item -Path "env:$($k.Trim())" -Value $v; Write-Host "env $($k.Trim())=$v" }
-$mod = Join-Path $GameDir "Mods\TABMultiplayer"
+$mod = Join-Path $GameDir "Mods\TheyHunger"
 $runsDir = Join-Path $mod "runs"
 $exe = Join-Path $GameDir "TheyAreBillions.exe"
 
@@ -176,6 +176,10 @@ public struct RECT { public int L, T, R, B; }
                 $name = ($a.What -split '-', 2)[1]
                 Set-Content (Join-Path $mod "canarysave$suffix.trigger") $(if ($name) { $name } else { "" })
             }
+            { $_ -match '^Ui-(.+)$' } { # one ui-check command (UI/MultiplayerMenu.cs RunTestCommand), "_" for a space: Ui-key_F1
+                $suffix = if ($a.Instance -eq 1) { "" } else { ".i$($a.Instance)" }
+                Set-Content (Join-Path $mod "uicmd$suffix.trigger") ((($a.What -split '-', 2)[1]) -replace '_', ' ')
+            }
             "PauseKey" { # file trigger read by the mod (PauseVote); works for a Steam-started instance too
                 $suffix = if ($a.Instance -eq 1) { "" } else { ".i$($a.Instance)" }
                 Set-Content (Join-Path $mod "pausekey$suffix.trigger") ""
@@ -300,16 +304,22 @@ function Send-Nudge {
 
 # On a stall: dump every managed thread's stack of that instance (tools\StackDump), to find hangs and deadlocks.
 $stackDumpExe = Join-Path $PSScriptRoot "StackDump\bin\Release\net8.0\StackDump.exe"
-function Save-StackDump([string]$heartbeatName) {
+# Several dumps a few seconds apart (with the process's CPU time in between) tell a slow step from a hang: a hung
+# thread shows the same frames every time, and a deadlock uses no CPU.
+function Save-StackDump([string]$heartbeatName, [int]$count = 1) {
     if (-not (Test-Path $stackDumpExe)) { Write-Note "no stack dump: build tools\StackDump first (dotnet build -c Release)"; return }
     $pidFile = Join-Path $mod ($heartbeatName -replace '^heartbeat', 'instance' -replace '\.txt$', '.pid')
     if (-not (Test-Path $pidFile)) { return }
     $procId = [int](Get-Content $pidFile -Raw).Trim()
-    if (-not (Get-Process -Id $procId -ErrorAction SilentlyContinue)) { return } # closed meanwhile (finished): nothing to dump
     New-Item -ItemType Directory -Force $runsDir | Out-Null
-    $out = Join-Path $runsDir ("stackdump-{0}-{1:HHmmss}.txt" -f ($heartbeatName -replace '\.txt$', ''), (Get-Date))
-    try { & $stackDumpExe $procId 60 *> $out } catch { Write-Note "stack dump of pid $procId failed: $_"; return }
-    Write-Note "stack dump of pid $procId -> $out"
+    for ($n = 1; $n -le $count; $n++) {
+        $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
+        if (-not $proc) { return } # closed meanwhile (finished): nothing to dump
+        if ($n -gt 1) { $cpu0 = $proc.TotalProcessorTime; Start-Sleep -Seconds 6; $proc.Refresh(); Write-Note ("pid {0} used {1:N1} s of CPU in the last 6 s" -f $procId, ($proc.TotalProcessorTime - $cpu0).TotalSeconds) }
+        $out = Join-Path $runsDir ("stackdump-{0}-{1:HHmmss}.txt" -f ($heartbeatName -replace '\.txt$', ''), (Get-Date))
+        try { & $stackDumpExe $procId 60 --native *> $out } catch { Write-Note "stack dump of pid $procId failed: $_"; return }
+        Write-Note "stack dump $n/$count of pid $procId -> $out"
+    }
 }
 
 function Wait-ForCount([int]$count, [int]$seconds) {
@@ -347,7 +357,7 @@ if ((Get-GameProcesses).Count -gt 0) { throw "The game is already running. Close
 Assert-ModDllLoads $GameDir # a build blocked by Smart App Control would only show up as a timeout
 
 # ---- test settings for this run (the player's ini is restored at the end) ----
-$iniPath = Join-Path $mod "TABMultiplayer.ini"
+$iniPath = Join-Path $mod "TheyHunger.ini"
 $iniBackup = "$iniPath.before-run-tests"
 if (-not (Test-Path $iniBackup)) { Copy-Item $iniPath $iniBackup }
 # The game saves its options on exit; a test window with different options must not overwrite the player's.
@@ -433,7 +443,7 @@ for ($i = 1; $i -le $Runs; $i++) {
         $now = Get-Date
         Watch-Dialogs
         # Forward new errors and desyncs from the mod logs as they happen.
-        foreach ($log in Get-ChildItem $mod -Filter "TABMultiplayer*.log" -ErrorAction SilentlyContinue) {
+        foreach ($log in Get-ChildItem $mod -Filter "TheyHunger*.log" -ErrorAction SilentlyContinue) {
             if (-not $logPos.ContainsKey($log.Name)) { $logPos[$log.Name] = if ($log.LastWriteTime -lt $batchStart) { $log.Length } else { 0 } }
             if ($log.Length -lt $logPos[$log.Name]) { $logPos[$log.Name] = 0 }
             if ($log.Length -eq $logPos[$log.Name]) { continue }
@@ -456,7 +466,7 @@ for ($i = 1; $i -le $Runs; $i++) {
             $key = $hb.Name
             if (-not $watch.ContainsKey($key)) { $watch[$key] = @{ Tick = $tick; Since = $now; Stalled = $false; State = $state; StateSince = $now; Failed = $false } }
             $w = $watch[$key]
-            if ($state -ne $w.State) { $w.State = $state; $w.StateSince = $now }
+            if ($state -ne $w.State) { $w.State = $state; $w.StateSince = $now; $w.StateDumped = $false }
             if ($state -eq "Error") {
                 if (-not $w.Failed) {
                     $w.Failed = $true
@@ -465,12 +475,16 @@ for ($i = 1; $i -le $Runs; $i++) {
                 continue
             }
             # Menu and loading take seconds; staying there much longer means the run is not going anywhere.
-            $stateLimit = @{ WaitForMenu = 60; Loading = 30 }[$state]
-            if ($stateLimit -and ($now - $w.StateSince).TotalSeconds -ge $stateLimit -and -not $w.Stalled) {
+            $stateLimit = @{ WaitForMenu = 60; Loading = 60 }[$state] # a host loads the 512 map in up to ~35 s
+            # Its own flag: a frame stall noticed earlier (Stalled) must not keep the dump of a load that never ends away.
+            if ($stateLimit -and ($now - $w.StateSince).TotalSeconds -ge $stateLimit -and -not $w.StateDumped) {
+                $w.StateDumped = $true
                 $w.Stalled = $true
                 Write-Note ("STALL {0}: still in state {1} after {2:N0} s" -f $key, $state, ($now - $w.StateSince).TotalSeconds)
-                Save-StackDump $key
+                Save-StackDump $key 3
             }
+            # No frames while a level loads (LoadDrawPause), so the heartbeat stands still: only the state limit above applies.
+            if ($state -eq "Loading") { continue }
             $fresh = ($now - $hb.LastWriteTime).TotalSeconds -lt 2
             $progressing = $fresh -and ($state -ne "Running" -or $tick -ne $w.Tick)
             if ($progressing -and $stateLimit -and $w.Stalled) { continue } # keep the stall until the state changes
@@ -489,7 +503,7 @@ for ($i = 1; $i -le $Runs; $i++) {
             # A game stuck while running (a hang or deadlock in the logic): every thread's stack, once per stall.
             if ($stuck -ge 45 -and $w.Stalled -and -not $w.Dumped) {
                 $w.Dumped = $true
-                Save-StackDump $key
+                Save-StackDump $key 3
             }
         }
         if ($script:actionList.Count -gt 0) {
@@ -508,10 +522,10 @@ for ($i = 1; $i -le $Runs; $i++) {
     # Keep this batch's mod logs: the next batch's game start overwrites them.
     $logKeep = Join-Path $runsDir ("_logs\" + $batchStart.ToString("yyyyMMdd-HHmmss") + "-batch$i")
     New-Item -ItemType Directory -Force $logKeep | Out-Null
-    Get-ChildItem $mod -Filter "TABMultiplayer*.log" | Copy-Item -Destination $logKeep
+    Get-ChildItem $mod -Filter "TheyHunger*.log" | Copy-Item -Destination $logKeep
     $elapsed = [int]((Get-Date) - $batchStart).TotalSeconds
     Write-Note "batch $i took $elapsed s ($($script:nudges) watchdog nudges so far)"
-    Get-ChildItem $mod -Filter "TABMultiplayer*.log" | ForEach-Object {
+    Get-ChildItem $mod -Filter "TheyHunger*.log" | ForEach-Object {
         $name = $_.Name
         Get-Content $_.FullName | Select-String 'instance|AutoRun|finished|ERROR|LIVE FIX|RESYNC' | ForEach-Object { "   [$name] " + $_.Line }
     }

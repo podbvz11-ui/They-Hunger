@@ -68,7 +68,8 @@ namespace TABMultiplayer.UI
             _logged = step;
             DXTextObject text = field._OText;
             float need = text.ComputeWidth();
-            string longer = text.Text.StartsWith("R", StringComparison.Ordinal) && text.Text.Length > 1 && char.IsDigit(text.Text[1]) ? "Rank " + text.Text.Substring(1) : null;
+            // The field reads "2급 34%" (RankPanel); would the full "2계급 34%" fit?
+            string longer = text.Text.Length > 1 && char.IsDigit(text.Text[0]) && text.Text[1] == '급' ? text.Text[0] + "계급" + text.Text.Substring(2) : null;
             string longerFit = "";
             if (longer != null)
             {

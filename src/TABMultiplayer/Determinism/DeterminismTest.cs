@@ -29,6 +29,8 @@ namespace TABMultiplayer.Determinism
         /// on the loading screen (2026-11-30: our network status overlay did that, about 1 load in 7).
         /// </summary>
         internal static volatile bool LevelReady = true;
+        /// <summary>Levels loaded so far (main thread reads it to tell the level on screen from the next one).</summary>
+        internal static volatile int LevelLoads;
         private static DXGame _subscribedTo;
         private static Config _config;
 
@@ -46,6 +48,7 @@ namespace TABMultiplayer.Determinism
 
                 _config = Config.Load(ModEntry.DataPath);
                 Settlements.ResourceBoost.Off(); // single player: the game's own economy
+                Settlements.HungerRules.Defaults(); // single player: the default rules (a session game sets the host's below)
                 bool sessionGame = Net.Session.TakePendingGame();
                 Extras.ExtrasLoader.BeforeLevelLoad(sessionGame); // optional game rules (Expert Veterancy): set or removed before the level loads
                 ParallelZombies.PerformanceMode = sessionGame && Net.Session.PerformanceMode; // the host's lobby option, the same on every PC
@@ -71,6 +74,7 @@ namespace TABMultiplayer.Determinism
                 {
                     _config.ForSession(keepTestSettings: Net.AutoSession.Enabled || (Net.Replay.Playing && !string.IsNullOrEmpty(_config.AutoRun)), debugLogs: Net.Session.DebugLogs);
                     Settlements.ResourceBoost.Configure(Net.Session.ResourceFactor, Net.Session.GameIsNewMap);
+                    Settlements.HungerRules.FromSession(); // the host's They Hunger rules, the same on every PC
                 }
                 else if (ZXGame.get_Current()?.LoadingSaveGame == true)
                 {
@@ -159,6 +163,7 @@ namespace TABMultiplayer.Determinism
         {
             SimRandom.ExitLevelLoad();
             LevelReady = true;
+            if (__exception == null) LevelLoads++;
             // The game only logs "Error when loading scene: Exception!" and the window then stays on the loading screen.
             if (__exception != null) Log.Error("LoadLevel failed", __exception);
         }

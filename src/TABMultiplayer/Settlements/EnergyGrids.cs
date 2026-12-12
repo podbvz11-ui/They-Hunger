@@ -227,6 +227,7 @@ namespace TABMultiplayer.Settlements
             int changed = 0;
             for (int s = 1; s <= count; s++)
             {
+                List<int> ownRooms = Founding.Enabled ? Founding.StrongholdsOf(s) : null;
                 var seeds = new List<CEnergyTransferer>(1);
                 var ccCells = new List<Point>(1);
                 var eligible = new List<CEnergyTransferer>(64);
@@ -237,6 +238,8 @@ namespace TABMultiplayer.Settlements
                     all.Add(e);
                     e.Transferer._ReachableThisTick = false;
                     if (e.Building is CommandCenter cc && !cc.Disposed) { seeds.Add(e.Transferer); ccCells.Add(cc.Cell); }
+                    // They Hunger: an energy building in the own stronghold is powered by it, like the Command Center.
+                    else if (e.CanConduct && ownRooms != null && ownRooms.Contains(Founding.StrongholdAt(e.Building.Cell))) { seeds.Add(e.Transferer); ccCells.Add(e.Building.Cell); }
                     if (e.CanConduct) eligible.Add(e.Transferer);
                 }
                 ccCells.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
@@ -246,11 +249,13 @@ namespace TABMultiplayer.Settlements
                 Use(s);
                 // A fallen settlement (no Command Center) gets an empty grid.
                 int c = mm.RebuildEnergyMap(supply, ccCells);
+                c += StrongholdEnergy.Fill(mm, s); // They Hunger: the own stronghold is powered without towers
                 if (c > 0) Bump(s);
                 changed += c;
                 foreach (Entry e in all)
                     e.Building._ConnectedToEnergy = e.Building is CommandCenter
-                        || (e.Transferer._ReachableThisTick && mm.HasRealCellEnergy(e.Building.Cell.X, e.Building.Cell.Y));
+                        || (e.Transferer._ReachableThisTick && mm.HasRealCellEnergy(e.Building.Cell.X, e.Building.Cell.Y))
+                        || (ownRooms != null && ownRooms.Contains(Founding.StrongholdAt(e.Building.Cell)));
             }
             // Transferers of no settlement (not a player's, or not assigned yet) are on no grid.
             foreach (Entry e in entries)

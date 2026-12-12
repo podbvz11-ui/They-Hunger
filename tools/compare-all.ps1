@@ -1,7 +1,7 @@
 # Pairwise comparison of all runs in a folder: first tick where the state checksum differs.
-#   .\tools\compare-all.ps1 -Dir "<game>\Mods\TABMultiplayer\runs\_round7"
+#   .\tools\compare-all.ps1 -Dir "<game>\Mods\TheyHunger\runs\_round7"
 param(
-    [string]$Dir = "F:\SteamLibrary\steamapps\common\They Are Billions\Mods\TABMultiplayer\runs"
+    [string]$Dir = "F:\SteamLibrary\steamapps\common\They Are Billions\Mods\TheyHunger\runs"
 )
 $runs = Get-ChildItem $Dir -Directory | Where-Object { $_.Name -notlike '_*' -and (Test-Path (Join-Path $_.FullName "ticks.csv")) } | Sort-Object Name
 if ($runs.Count -lt 2) { Write-Host "Need at least two runs in $Dir"; return }

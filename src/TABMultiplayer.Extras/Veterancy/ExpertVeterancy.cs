@@ -125,7 +125,7 @@ namespace TABMultiplayer.Extras.Veterancy
                 // Presentation only (everything above runs on every PC): the message and sound go to the unit's owner.
                 if (ExtrasEntry.Foreign(__instance)) return;
                 string name = __instance.get_Params()?.Name ?? __instance.GetType().Name;
-                ZXSystem_GameLevel.get_Current()?.ShowEventMessage(__instance.Cell, name + " reached rank " + now + (now == 5 ? " (elite)!" : "!"),
+                ZXSystem_GameLevel.get_Current()?.ShowEventMessage(__instance.Cell, name + ": " + now + "계급 달성" + (now == 5 ? " (정예)!" : "!"),
                     Color.Gold, __instance.GetPortraitImage());
                 SysSoundSystem.Current.PlaySoundFile(ZXSoundCategory.Interface, Sounds.Interface.get_VeteranLevelUp(), false);
             }

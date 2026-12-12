@@ -2,6 +2,8 @@ using System;
 using HarmonyLib;
 using ZX;
 using ZX.Components;
+using ZX.Entities;
+using ZX.Systems;
 
 namespace TABMultiplayer.Settlements
 {
@@ -19,7 +21,11 @@ namespace TABMultiplayer.Settlements
         public static float Factor { get; private set; } = 1f;
         private static bool _boostStart, _startDone;
 
-        public static readonly float[] Choices = { 1f, 1.5f, 2f, 3f };
+        /// <summary>
+        /// Below 1 (user 2026-12-12: "방설정에서 자원 획득량을 낮추는 설정"): only the income is lowered; capacity (food, energy,
+        /// workers, storage) and the start stock stay the game's, so a harder economy does not also starve the houses.
+        /// </summary>
+        public static readonly float[] Choices = { 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1f, 1.5f, 2f, 3f };
 
         public static string Label(float f) => "x" + f.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -27,9 +33,9 @@ namespace TABMultiplayer.Settlements
         public static void Configure(float factor, bool newMap)
         {
             Factor = factor > 0 ? factor : 1f;
-            _boostStart = newMap && Factor != 1f;
+            _boostStart = newMap && Factor > 1f; // a lower factor keeps the start stock
             _startDone = false;
-            if (Factor != 1f) Log.Info("ResourceBoost: resources " + Label(Factor) + (newMap ? " (start stock too)" : ""));
+            if (Factor != 1f) Log.Info("ResourceBoost: resources " + Label(Factor) + (Factor < 1f ? " (income only)" : newMap ? " (start stock too)" : ""));
         }
 
         public static void Off() { Factor = 1f; _boostStart = false; }
@@ -55,7 +61,9 @@ namespace TABMultiplayer.Settlements
         private static void LogEconomy(long tick)
         {
             string One(ZXLevelState st) => "gold " + st.Gold + " wood " + st.Wood + " stone " + st.Stone + " food " + st._TotalFood + " energy " + st._TotalEnergy
-                                           + " workers " + st._TotalWorkers + " storage " + st._TotalResourcesStorage;
+                                           + " workers " + st._TotalWorkers + " storage " + st._TotalResourcesStorage
+                                           + " income gold " + st.GoldGeneratedByCommandCenter + " wood " + st.WoodProduction + " stone " + st.StoneProduction
+                                           + " (gold per colonist " + st.TotalGoldPerColonists + ")";
             var parts = new System.Collections.Generic.List<string>();
             if (Settlements.Active)
             {
@@ -73,28 +81,56 @@ namespace TABMultiplayer.Settlements
             st.Wood = Scale(st.Wood); st.Stone = Scale(st.Stone); st.Iron = Scale(st.Iron); st.Oil = Scale(st.Oil); st.Gold = Scale(st.Gold);
         }
 
-        [ThreadStatic] private static int _inGenerator;
+        /// <summary>An income: x the factor, halves rounded away from zero (x0.5 of 5 is 3, not the banker's 2).</summary>
+        internal static int Income(int v) => v <= 0 || Factor == 1f ? v : (int)Math.Min(int.MaxValue, Math.Round(v * (double)Factor, MidpointRounding.AwayFromZero));
 
-        [HarmonyPatch(typeof(CResourceGenerator), nameof(CResourceGenerator.Entity_EventOnUpdate))]
-        private static class GeneratorPatch
+        /// <summary>
+        /// The income lives in each building's own yield (user 2026-12-12: "표시된 생산량만큼 들어오지 않는 문제"). Until then
+        /// the factor was applied to what a payout added to the stock, so every number on screen (the top bar, the
+        /// building's features, the placement preview) showed the game's yield while the stock got less, and the Command
+        /// Center's gold was scaled after the upkeep. Now the yield itself (wood, stone, iron, oil, gold, when positive)
+        /// carries the factor: the payout, the totals and every display read the same number, and upkeep stays the game's.
+        /// After the building levels (Priority.Low runs last), so a level's yield is scaled too.
+        /// </summary>
+        [HarmonyPatch(typeof(SysTerrainResources), nameof(SysTerrainResources.GetResourcesAtAreaFor))]
+        private static class YieldPatch
         {
-            [HarmonyPrefix] private static void Prefix() => _inGenerator++;
-            [HarmonyFinalizer] private static void Finalizer() => _inGenerator--;
+            [HarmonyPostfix]
+            [HarmonyPriority(Priority.Low)]
+            private static void Postfix(ref ZXResourcesCost __result)
+            {
+                if (Factor == 1f) return;
+                __result.Gold = Income(__result.Gold);
+                __result.Wood = Income(__result.Wood);
+                __result.Stone = Income(__result.Stone);
+                __result.Iron = Income(__result.Iron);
+                __result.Oil = Income(__result.Oil);
+            }
         }
 
-        [HarmonyPatch]
-        private static class IncomePatch
+        /// <summary>
+        /// A house's payout message shows its extra gold (its gold less the template's GoldGen, the part a bank adds). The
+        /// gold now carries the factor, so the template's part must too, or every house would show a loss.
+        /// </summary>
+        [HarmonyPatch(typeof(ZXComponentMessage), nameof(ZXComponentMessage.ShowMessage))]
+        private static class MessagePatch
         {
-            private static System.Collections.Generic.IEnumerable<System.Reflection.MethodBase> TargetMethods()
-            {
-                foreach (string name in new[] { "AddWood", "AddStone", "AddIron", "AddOil", "AddGold" })
-                    yield return AccessTools.Method(typeof(ZXLevelState), name, new[] { typeof(int) });
-            }
-
             [HarmonyPrefix]
-            private static void Prefix(ref int value)
+            private static void Prefix(ZXComponentMessage __instance, ref string message)
             {
-                if (_inGenerator > 0 && Factor != 1f && value > 0) value = Scale(value);
+                try
+                {
+                    if (Factor == 1f || message == null || !(__instance is CResourceGenerator gen) || !(gen.Entity is Building b) || b is CommandCenter) return;
+                    int baseGold = b.get_Params()?.GoldGen ?? 0;
+                    int total = b.TotalGoldSupply;
+                    if (total <= 0 || baseGold == Income(baseGold)) return;
+                    string old = " " + (total - baseGold);
+                    string trimmed = message.TrimEnd('\n', '\r', ' ');
+                    int line = trimmed.LastIndexOf('\n');
+                    if (!trimmed.EndsWith(old, StringComparison.Ordinal) || line < 0) return;
+                    message = trimmed.Substring(0, trimmed.Length - old.Length) + " " + Math.Max(0, total - Income(baseGold));
+                }
+                catch { }
             }
         }
 
@@ -106,6 +142,15 @@ namespace TABMultiplayer.Settlements
             {
                 // Only after the game's own count (per settlement, Economy calls it once for each; its outer call skips it).
                 if (!__runOriginal || Factor == 1f) return;
+                // The gold per colonist (not a building's yield) carries the factor here, before the upkeep the game took off.
+                int colonistGold = (int)(__instance.TotalGoldPerColonists * (float)__instance.get_TotalColonists());
+                if (colonistGold > 0)
+                {
+                    int less = Income(colonistGold) - colonistGold;
+                    __instance._GoldGeneratedByCommandCenter += less;
+                    __instance.GoldProduction += less;
+                }
+                if (Factor < 1f) return; // a lower factor lowers only the income
                 __instance._TotalFood = Scale(__instance._TotalFood);
                 __instance._TotalEnergy = Scale(__instance._TotalEnergy);
                 __instance._TotalWorkers = Scale(__instance._TotalWorkers);

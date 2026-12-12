@@ -25,7 +25,7 @@ namespace TABMultiplayer
         {
             for (int i = 1; i <= MaxInstances; i++)
             {
-                var m = new Mutex(false, @"Local\TABMultiplayer_instance_" + i, out bool createdNew);
+                var m = new Mutex(false, @"Local\TheyHunger_instance_" + i, out bool createdNew);
                 if (createdNew)
                 {
                     _mutex = m;

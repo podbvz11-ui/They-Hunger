@@ -44,11 +44,15 @@ namespace TABMultiplayer.UI
 
         // ---------------- keys ----------------
 
-        [HarmonyPatch(typeof(ZXSystem_GameLevel), nameof(ZXSystem_GameLevel.OnKeyDown))]
+        // At the engine's entrance (DXGame.ProcessKeyDown/Up), not at ZXSystem_GameLevel.OnKeyDown/Up: a prefix there skips
+        // the game's handler, but other mods' postfixes on it still run. TABHelper's "E key-up disperses the selected units"
+        // ran on one PC only while "hello" was typed (2026-12-10: desync in the features test). Here no key of the line
+        // reaches the game or another mod.
+        [HarmonyPatch(typeof(DXGame), "ProcessKeyDown")]
         private static class KeyDownPatch
         {
             [HarmonyPrefix]
-            private static bool Prefix(DXKeys key, ref bool __result)
+            private static bool Prefix(DXKeys key)
             {
                 try
                 {
@@ -58,7 +62,6 @@ namespace TABMultiplayer.UI
                         // the end of ProcessKeyDown). This system swallows it, so the line would never get a key, not even
                         // Enter or Escape (2026-12-03, user: "can't type, can't close it, and A no longer works"): hand it over.
                         BlockedKeys++;
-                        __result = true;
                         if (key == DXKeys.Escape) { Close(); _swallowUp = DXKeys.Escape; return false; }
                         _field.Type(key);
                         if (!IsOpen) _swallowUp = key; // Enter sent (and closed) the line: its key-up must not reach the game
@@ -68,7 +71,6 @@ namespace TABMultiplayer.UI
                     {
                         Open();
                         _swallowEnterUp = true;
-                        __result = true;
                         return false;
                     }
                 }
@@ -77,18 +79,17 @@ namespace TABMultiplayer.UI
             }
         }
 
-        [HarmonyPatch(typeof(ZXSystem_GameLevel), nameof(ZXSystem_GameLevel.OnKeyUp))]
+        [HarmonyPatch(typeof(DXGame), "ProcessKeyUp")]
         private static class KeyUpPatch
         {
             [HarmonyPrefix]
-            private static bool Prefix(DXKeys key, ref bool __result)
+            private static bool Prefix(DXKeys key)
             {
                 bool swallow = IsOpen || (_swallowEnterUp && key == DXKeys.Enter) || (_swallowUp == key);
                 if (key == DXKeys.Enter) _swallowEnterUp = false;
                 if (_swallowUp == key) _swallowUp = DXKeys.None;
                 if (!swallow) return true;
-                __result = true; // also keeps Escape (closing the line) from opening the game menu
-                return false;
+                return false; // also keeps Escape (closing the line) from opening the game menu
             }
         }
 
@@ -139,7 +140,7 @@ namespace TABMultiplayer.UI
             if (gui == null) return;
             if (_parent == gui && _field != null) return;
             Remove();
-            _field = new TextField(gui.Width * 0.4f, DXScene.ScreenVirtualUnit * 22f, "", "Message to all players (Enter: send, Esc: close)")
+            _field = new TextField(gui.Width * 0.4f, DXScene.ScreenVirtualUnit * 22f, "", "모든 플레이어에게 보낼 메시지 (Enter: 보내기, Esc: 닫기)")
             {
                 MaxLength = 100,
             };

@@ -93,8 +93,7 @@ namespace TABMultiplayer.UI
             catch (Exception ex) { Log.Error("MapPing: minimap pulse failed", ex); }
             try { WorldPulse(level, cell); }
             catch (Exception ex) { Log.Error("MapPing: map pulse failed", ex); }
-            string who = player == Lockstep.LocalPlayer ? "You" : NameOf(player);
-            InGameChat.AddLocalLine(who + " pinged the map.");
+            InGameChat.AddLocalLine(player == Lockstep.LocalPlayer ? "맵에 핑을 찍었습니다." : NameOf(player) + "님이 맵에 핑을 찍었습니다.");
         }
 
         /// <summary>The minimap's radar image, pulsing on the map for a few seconds.</summary>
@@ -126,7 +125,7 @@ namespace TABMultiplayer.UI
         private static string NameOf(int player)
         {
             string name = player >= 1 && player <= Session.Slots.Length ? Session.Slots[player - 1].Name : "";
-            return string.IsNullOrWhiteSpace(name) ? "Player " + player : name;
+            return string.IsNullOrWhiteSpace(name) ? "플레이어 " + player : name;
         }
 
         // ---------------- test hook ----------------

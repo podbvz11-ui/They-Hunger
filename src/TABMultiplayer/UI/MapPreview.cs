@@ -91,7 +91,7 @@ namespace TABMultiplayer.UI
                 cells = size >= 0 && size < NewMapGame.Sizes.Length ? NewMapGame.Sizes[size].Cells : n >= 2 ? 512 : 256;
                 List<Point> targets = Settlements.ExtraCommandCenters.TargetsFor(n, cells, versus, 0, cells >= 512 ? 72f : cells >= 384 ? 60f : 44f, out _);
                 for (int s = 1; s <= n; s++) starts.Add((targets[s - 1], ColorOf(s), s));
-                caption = "Map " + cells + "x" + cells + ": " + (n >= 2 ? (versus ? "corner starts" : "starts around the middle") + "\n(the map's seed turns them)" : "start in the middle");
+                caption = "맵 " + cells + "x" + cells + ": " + (n >= 2 ? (versus ? "모서리에서 시작" : "중앙 주변에서 시작") + "\n(맵 시드에 따라 회전)" : "중앙에서 시작");
                 return;
             }
             // A save: its settlement file has the starts (only saves of settlement games have one). Only the host has it.
@@ -99,7 +99,7 @@ namespace TABMultiplayer.UI
             string path = Path.Combine(Session.MultiplayerFolder(), (Session.SaveName ?? "") + Settlements.Settlements.SidecarExtension);
             if (string.IsNullOrEmpty(Session.SaveName) || !File.Exists(path))
             {
-                caption = string.IsNullOrEmpty(Session.SaveName) ? "" : "Save of one shared colony:\nno start layout to show";
+                caption = string.IsNullOrEmpty(Session.SaveName) ? "" : "정착지 하나를 함께 쓰는 저장:\n보여 줄 시작 배치 없음";
                 return;
             }
             foreach (string line in File.ReadAllLines(path))
@@ -110,7 +110,7 @@ namespace TABMultiplayer.UI
                 starts.Add((new Point(x, y), ColorOf(s), s));
                 if (x > 256 || y > 256) cells = 512;
             }
-            caption = "Save: " + starts.Count + " settlements";
+            caption = "저장: 정착지 " + starts.Count + "개";
             if (Session.SaveInfo != null && Session.SaveInfo.Players.Count > 0)
                 caption += "\n" + string.Join(", ", Session.SaveInfo.Players.OrderBy(p => p.Settlement).Select(p => p.Settlement + ": " + p.Name));
         }

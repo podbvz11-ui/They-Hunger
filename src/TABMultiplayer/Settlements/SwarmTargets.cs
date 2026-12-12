@@ -23,13 +23,19 @@ namespace TABMultiplayer.Settlements
     /// </summary>
     internal static class SwarmTargets
     {
+        /// <summary>
+        /// A settlement game, or a They Hunger game alone: there the game's own target is the map's middle (the editor's
+        /// Command Center stood there; now the zombie base), so its waves would stay at the base.
+        /// </summary>
+        private static bool On => Settlements.Active || Founding.Enabled;
+
         private static long _cacheTick = -1;
         private static List<CommandCenter> _standing = new List<CommandCenter>();
 
         /// <summary>Fill the per-tick cache before zombies read it on many threads (ParallelZombies).</summary>
         internal static void Warm()
         {
-            if (Settlements.Active) Standing();
+            if (On) Standing();
         }
 
         /// <summary>One standing Command Center per settlement, in settlement order (rebuilt once per tick).</summary>
@@ -44,17 +50,37 @@ namespace TABMultiplayer.Settlements
                 if (!(e is CommandCenter cc) || cc.Disposed || cc.Infected) continue;
                 CLife life = cc.get_CLife();
                 if (life == null || !life.IsAlive) continue;
-                int s = Settlements.OwnerOf(cc);
+                int s = Settlements.Active ? Settlements.OwnerOf(cc) : cc.Team == ZXTeamType.Player ? 1 : 0;
                 if (s <= 0 || Defeat.HasFallen(s)) continue;
                 if (!bySettlement.TryGetValue(s, out CommandCenter have) || cc.ID < have.ID) bySettlement[s] = cc;
             }
             _standing = bySettlement.Values.ToList();
+            RankBosses();
             return _standing;
+        }
+
+        /// <summary>They Hunger: the living giants and mutants in ID order (rebuilt with the standing list, read on many threads).</summary>
+        private static volatile Dictionary<ulong, int> _bossRank = new Dictionary<ulong, int>();
+
+        /// <summary>
+        /// A boss wave brings one giant (and later one mutant) per standing settlement from the middle, so "the nearest
+        /// Command Center" would send them all to the same player. In a They Hunger game the k-th living boss (by ID) goes
+        /// to the k-th standing settlement instead: a pure function of the simulation state, the same on every PC.
+        /// </summary>
+        private static void RankBosses()
+        {
+            if (!Founding.Enabled) { if (_bossRank.Count > 0) _bossRank = new Dictionary<ulong, int>(); return; }
+            var rank = new Dictionary<ulong, int>();
+            int k = 0;
+            foreach (ulong id in DXGame.Current.EntitiesOfType(typeof(ZombieGiant)).Concat(DXGame.Current.EntitiesOfType(typeof(ZombieMutant)))
+                         .Where(e => e != null && !e.Disposed).Select(e => e.ID).OrderBy(id => id))
+                rank[id] = k++;
+            _bossRank = rank;
         }
 
         internal static CommandCenter TargetFor(DXEntity zombie)
         {
-            if (!Settlements.Active || zombie == null || !(zombie is Zombie)) return null;
+            if (!On || zombie == null || !(zombie is Zombie)) return null;
             return Pick(zombie, Standing());
         }
 
@@ -70,6 +96,7 @@ namespace TABMultiplayer.Settlements
             if (list.Count < 2) return list.FirstOrDefault();
             if (zombie is ZombieGiant || zombie is ZombieMutant)
             {
+                if (_bossRank.TryGetValue(zombie.ID, out int rank)) return list[rank % list.Count];
                 // Placed per settlement (ExtraCommandCenters): they roam around and go for the nearest standing one.
                 CommandCenter best = null;
                 long bestD = long.MaxValue;
@@ -108,7 +135,8 @@ namespace TABMultiplayer.Settlements
 
         /// <summary>
         /// Waves scale with the settlements (phase D): a swarm heading for the Command Center is spread over the standing
-        /// settlements (TargetFor), so it grows by their number: every settlement meets a full wave. Simulation, the same
+        /// settlements (TargetFor), so it grows by their number: every settlement meets a full wave. They Hunger (also one
+        /// player) multiplies it by the lobby's wave size, HungerRules.WavePercent, rounded. Simulation, the same
         /// on every PC (the level event runs in the logic tick).
         /// </summary>
         [HarmonyPatch(typeof(ZX.Components.CUnitGenerator), nameof(ZX.Components.CUnitGenerator.AddGenerationRequest))]
@@ -117,12 +145,16 @@ namespace TABMultiplayer.Settlements
             [HarmonyPrefix]
             private static void Prefix(ZX.Components.CUnitGenerator.GenerationRequest request)
             {
-                if (!Settlements.Active || request == null || !request.AttackCommandCenter || request.Count <= 0) return;
-                int n = Standing().Count;
-                if (n < 2) return;
+                if (request == null || !request.AttackCommandCenter || request.Count <= 0) return;
+                bool hunger = Founding.Enabled;
+                if (!Settlements.Active && !hunger) return;
+                int n = Settlements.Active ? Math.Max(1, Standing().Count) : 1;
+                // They Hunger: the lobby's wave size (user 2026-12-11), its part above x1 growing over the early days (2026-12-12)
+                int pct = hunger ? HungerRules.WaveAt(ZXLevelState.get_Current()?.ColonyDays ?? 0, HungerRules.WavePercent, HungerRules.FinalDay) : 100;
+                if (n == 1 && pct == 100) return;
                 int before = request.Count;
-                request.Count = before * n;
-                if (_waveLogs++ < 10) Log.Info("SwarmTargets: wave group " + before + " x " + n + " settlements = " + request.Count + " at tick " + Determinism.DeterministicClock.Ticks);
+                request.Count = (int)Math.Max(1, ((long)before * n * pct + 50) / 100);
+                if (_waveLogs++ < 10) Log.Info("SwarmTargets: wave group " + before + " x " + n + " settlements x " + pct + "% = " + request.Count + " at tick " + Determinism.DeterministicClock.Ticks);
             }
         }
 
@@ -131,7 +163,7 @@ namespace TABMultiplayer.Settlements
         private static readonly Dictionary<int, int> NextWork = new Dictionary<int, int>();
 
         /// <summary>New session game (every PC): the colonists' round-robin starts again.</summary>
-        public static void Reset() { NextWork.Clear(); _cacheTick = -1; _standing = new List<CommandCenter>(); _waveLogs = 0; SwarmSkulls.Reset(); }
+        public static void Reset() { NextWork.Clear(); _cacheTick = -1; _standing = new List<CommandCenter>(); _bossRank = new Dictionary<ulong, int>(); _waveLogs = 0; SwarmSkulls.Reset(); }
 
         /// <summary>Colonists walk between the own settlement's buildings (looks; the same on every PC).</summary>
         [HarmonyPatch(typeof(ZX.Systems.SysColonists), nameof(ZX.Systems.SysColonists.GetNextWorkingBuilding))]

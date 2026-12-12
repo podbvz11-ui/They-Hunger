@@ -40,7 +40,7 @@ namespace TABMultiplayer.UI
                     if (layout == null) { Log.Error("SaveButton: game menu layout not found"); return; }
                     AddExitButton(menu, layout);
                     if (!Lockstep.IsHost || Lockstep.PeerGone) return;
-                    var button = new ZXButtonLink("Save (keep playing)");
+                    var button = new ZXButtonLink("저장 (계속 플레이)");
                     button.MinTimeBetweenActivations = 5000;
                     ZXButtonLink like = layout.DescendantsZAscending.OfType<ZXButtonLink>().LastOrDefault();
                     if (like != null) button.TextRenderer = like.TextRenderer;
@@ -62,16 +62,16 @@ namespace TABMultiplayer.UI
         /// </summary>
         private static void AddExitButton(DXObject menu, DXGridLayout layout)
         {
-            var exit = new ZXButtonLink("Exit (no save)");
+            var exit = new ZXButtonLink("나가기 (저장 안 함)");
             ZXButtonLink like = layout.DescendantsZAscending.OfType<ZXButtonLink>().LastOrDefault();
             if (like != null) exit.TextRenderer = like.TextRenderer;
             exit.Activated += _ =>
             {
                 try
                 {
-                    ZXMessageBox.AskYesNo("Exit without saving?", Lockstep.IsHost
-                            ? "The game is not saved. The other players go back to the lobby."
-                            : "The game is not saved by you. The host and the others play on without your colony's orders.",
+                    ZXMessageBox.AskYesNo("저장하지 않고 나가시겠습니까?", Lockstep.IsHost
+                            ? "게임이 저장되지 않습니다. 다른 플레이어들은 방으로 돌아갑니다."
+                            : "게임이 저장되지 않습니다. 방장과 다른 플레이어들은 내 정착지의 명령 없이 계속 플레이합니다.",
                         () => ExitWithoutSaving(menu), () => { });
                 }
                 catch (Exception ex) { Log.Error("SaveButton: exit failed", ex); }
@@ -95,7 +95,7 @@ namespace TABMultiplayer.UI
                 _button = null;
                 _menu = null;
                 string name = ZXGameState.get_Current()?.Name;
-                if (string.IsNullOrEmpty(name)) { Show("Could not save: this game has no name."); return; }
+                if (string.IsNullOrEmpty(name)) { Show("저장할 수 없습니다: 이 게임에 이름이 없습니다."); return; }
                 Log.Info("SaveButton: saving as '" + name + "' at tick " + Determinism.DeterministicClock.Ticks);
                 DXGame.Current.InvokeOnFinishFrame(() =>
                 {
@@ -103,12 +103,12 @@ namespace TABMultiplayer.UI
                     {
                         ZXGame.get_Current().SaveGame(name, null, withWaitWindow: false, readGameState: true);
                         Log.Info("SaveButton: saved at tick " + Determinism.DeterministicClock.Ticks);
-                        Show("Game saved as '" + name + "'.");
+                        Show("게임을 '" + name + "'(으)로 저장했습니다.");
                     }
                     catch (Exception ex)
                     {
                         Log.Error("SaveButton: save failed", ex);
-                        Show("Saving failed: " + ex.Message);
+                        Show("저장에 실패했습니다: " + ex.Message);
                     }
                 });
             }

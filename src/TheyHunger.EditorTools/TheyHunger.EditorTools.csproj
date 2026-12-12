@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    They Hunger editor tools: a separate, editor-only mod (Mods\TheyHungerEditor).
+    It does nothing unless the game runs with -editor. In the editor it makes File > New create 512x512 maps
+    and adds a small command runner (editor-commands.txt) used to build and merge maps.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>TheyHungerEditor</AssemblyName>
+    <RootNamespace>TheyHunger.EditorTools</RootNamespace>
+    <Version>0.1.0</Version>
+    <Nullable>disable</Nullable>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <TabRefs Condition="'$(TabRefs)' == ''">C:\Mods\TAB-refs</TabRefs>
+    <GameDir Condition="'$(GameDir)' == '' and '$(TAB_GAMEDIR)' != ''">$(TAB_GAMEDIR)</GameDir>
+    <GameDir Condition="'$(GameDir)' == ''">F:\SteamLibrary\steamapps\common\They Are Billions</GameDir>
+    <DeployToGame Condition="'$(DeployToGame)' == ''">false</DeployToGame>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="TheyAreBillions"><HintPath>$(TabRefs)\TheyAreBillions.exe</HintPath><Private>false</Private></Reference>
+    <Reference Include="DXVision"><HintPath>$(TabRefs)\dxvision.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(TabRefs)\0harmony.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="ModInfos.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="PackageMod" AfterTargets="Build">
+    <PropertyGroup>
+      <ModOut>$(MSBuildThisFileDirectory)..\..\build\Mods\TheyHungerEditor</ModOut>
+    </PropertyGroup>
+    <Copy SourceFiles="$(TargetPath);$(OutDir)ModInfos.json" DestinationFolder="$(ModOut)" SkipUnchangedFiles="true" />
+    <Copy Condition="'$(DeployToGame)' == 'true'" SourceFiles="$(TargetPath);$(OutDir)ModInfos.json"
+          DestinationFolder="$(GameDir)\Mods\TheyHungerEditor" SkipUnchangedFiles="true" />
+    <Message Condition="'$(DeployToGame)' == 'true'" Importance="high" Text="Editor tools deployed to $(GameDir)\Mods\TheyHungerEditor" />
+  </Target>
+
+</Project>

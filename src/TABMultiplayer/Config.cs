@@ -12,7 +12,7 @@ namespace TABMultiplayer
     /// </summary>
     internal sealed class Config
     {
-        public const string FileName = "TABMultiplayer.ini";
+        public const string FileName = "TheyHunger.ini";
 
         /// <summary>Switch the game into its built-in multiplayer mode (DXGame.IsIADeterministic).</summary>
         public bool DeterministicMode { get; private set; }
@@ -40,7 +40,7 @@ namespace TABMultiplayer
 
         /// <summary>
         /// Savegame name (without extension) to restore on every game start from
-        /// Mods\TABMultiplayer\pinned-saves. The game saves automatically on exit, so without
+        /// Mods\TheyHunger\pinned-saves. The game saves automatically on exit, so without
         /// this every test run would start where the previous one ended.
         /// </summary>
         public string RestoreSaveOnStart { get; private set; } = "";
@@ -211,6 +211,9 @@ namespace TABMultiplayer
         /// <summary>Wave paths: searches towards a blocked target (a Command Center) share one distance field per tick (FlowFields).</summary>
         public bool FlowFields { get; private set; } = true;
 
+        /// <summary>Frames are drawn while the level loads (off: Determinism.LoadDrawPause, the loading hang fix).</summary>
+        public bool DrawDuringLoad { get; private set; }
+
         /// <summary>The logic tick runs while the frame is drawn (DeterministicClock.OverlapDrawing).</summary>
         public bool OverlapDrawing { get; private set; } = true;
         /// <summary>Frames draw on while a slow tick still runs (DeterministicClock.DecoupledDrawing).</summary>
@@ -245,6 +248,41 @@ namespace TABMultiplayer
 
         /// <summary>Test only: at this tick player 1 sends 100 gold and 100 wood to settlement 2 (no market needed).</summary>
         public int TestGiftAtTick { get; private set; }
+
+        /// <summary>Test only (They Hunger map): from this tick each player walks the start unit to the nearest free stronghold and founds the Command Center there.</summary>
+        public int TestFoundHqAtTick { get; private set; }
+
+        /// <summary>Test only (They Hunger map): at this tick the last settlement's start unit dies (before it founded).</summary>
+        public int TestKillStartUnitAtTick { get; private set; }
+
+        /// <summary>Test only (They Hunger map): write Maps\entrances.png (terrain, entrances, added rock) at the load.</summary>
+        public bool TestMapImage { get; private set; }
+
+        /// <summary>Test only: the settlement ring's width in percent of the unit's sprite frame (0 = default).</summary>
+        public int TestRingPercent { get; private set; }
+
+        /// <summary>Test only (They Hunger map): at this tick a tent appears in a stronghold and a Venom zombie in the corridor behind its rock wall.</summary>
+        public int TestVenomWallAtTick { get; private set; }
+
+        /// <summary>Test only: zombie spit is not stopped by rock (the game's own rule), to compare with TestVenomWallAtTick.</summary>
+        public bool TestNoWallSight { get; private set; }
+
+        /// <summary>Test only: TestVenomWallAtTick picks a spot where the game's own sight check sees through the rock.</summary>
+        public bool TestVenomGap { get; private set; }
+
+        /// <summary>Test only (They Hunger map): at this tick, log whether a farm can stand on bare ground and its food.</summary>
+        public int TestFarmAtTick { get; private set; }
+
+        /// <summary>Test only (They Hunger map): at this tick, put a tent and a sawmill of settlement 2 (of 1 alone) down; its player levels them to 7 with orders, then it is upgraded (HouseLevels).</summary>
+        public int TestHouseUpgradeAtTick { get; private set; }
+
+        /// <summary>Test only (They Hunger map): at this tick the game's end comes (as on the last day: everyone still standing has survived).</summary>
+        public int TestGameEndAtTick { get; private set; }
+        /// <summary>Test only: with TestWaveAtTick, report the wave zombies this many ticks long (default 1800).</summary>
+        public int TestWaveTrackTicks { get; private set; }
+
+        /// <summary>Test only (They Hunger map): at this tick, log whether settlement 1 may build far from its Command Center in its stronghold.</summary>
+        public int TestStrongholdBuildAtTick { get; private set; }
 
         /// <summary>Test only: the Tab player overview is always shown (and logged).</summary>
         public bool TestPlayerOverview { get; private set; }
@@ -314,6 +352,8 @@ namespace TABMultiplayer
         public string TestRankTooltip { get; private set; } = "";
         /// <summary>Test only (AutoSession host): Expert Veterancy on.</summary>
         public bool AutoSessionVeterancy { get; private set; }
+        /// <summary>Test only (AutoSession host): They Hunger's rules, "finalDay,toughPerDay,wavePercent" (empty: the defaults).</summary>
+        public string AutoSessionHunger { get; private set; } = "";
 
         /// <summary>Test only: at this tick the host types /resync (once per session).</summary>
         public int TestResyncAtTick { get; private set; }
@@ -517,7 +557,7 @@ namespace TABMultiplayer
         }
 
         private const string DefaultFile =
-@"# TABMultiplayer settings. Re-read every time a level/savegame loads.
+@"# They Hunger settings. Re-read every time a level/savegame loads.
 
 # false = normal singleplayer simulation, true = the game's built-in multiplayer/deterministic mode
 DeterministicMode = false
@@ -539,7 +579,7 @@ PauseWhenDone = true
 # Progress is kept in ModeSequence.state (delete it to start over). Empty = use DeterministicMode.
 ModeSequence =
 
-# Optional: savegame name (no extension) restored from Mods\TABMultiplayer\pinned-saves on every
+# Optional: savegame name (no extension) restored from Mods\TheyHunger\pinned-saves on every
 # game start, because the game saves automatically on exit. Restart the game between test runs.
 RestoreSaveOnStart =
 
@@ -548,7 +588,7 @@ RestoreSaveOnStart =
         /// <summary>The default ini written by mod 0.1.0 and earlier: every solo game recorded a minute and then paused.
         /// An ini that still matches it exactly is replaced once by DefaultFile (MigrateLegacyDefault).</summary>
         private const string LegacyDefaultFile =
-@"# TABMultiplayer settings. Re-read every time a level/savegame loads.
+@"# They Hunger settings. Re-read every time a level/savegame loads.
 
 # false = normal singleplayer simulation, true = the game's built-in multiplayer/deterministic mode
 DeterministicMode = false
@@ -569,7 +609,7 @@ PauseWhenDone = true
 # Progress is kept in ModeSequence.state (delete it to start over). Empty = use DeterministicMode.
 ModeSequence =
 
-# Optional: savegame name (no extension) restored from Mods\TABMultiplayer\pinned-saves on every
+# Optional: savegame name (no extension) restored from Mods\TheyHunger\pinned-saves on every
 # game start, because the game saves automatically on exit. Restart the game between test runs.
 RestoreSaveOnStart =
 
@@ -649,9 +689,9 @@ RestoreSaveOnStart =
                 config.TestGameZips = GetBool(values, "TestGameZips", false);
                 if (values.TryGetValue("GameZipFolder", out var zipFolder)) config.GameZipFolder = zipFolder.Trim();
                 if (values.TryGetValue("LiveLogFolder", out var liveLogFolder)) config.LiveLogFolder = liveLogFolder.Trim();
-                config.NetPlayers = Math.Max(1, Math.Min(4, GetInt(values, "NetPlayers", 2)));
+                config.NetPlayers = Math.Max(1, Math.Min(Net.Lockstep.MaxPlayers, GetInt(values, "NetPlayers", 2)));
                 if (values.TryGetValue("AutoSession", out var autoSession) && autoSession.Trim().ToLowerInvariant() != "off") config.AutoSession = autoSession.Trim();
-                config.AutoSessionPlayers = Math.Max(1, Math.Min(4, GetInt(values, "AutoSessionPlayers", 2)));
+                config.AutoSessionPlayers = Math.Max(1, Math.Min(Net.Lockstep.MaxPlayers, GetInt(values, "AutoSessionPlayers", 2)));
                 config.AutoSessionSave = values.TryGetValue("AutoSessionSave", out var ass) && ass.Trim().Length > 0 ? ass.Trim() : config.RestoreSaveOnStart;
                 if (values.TryGetValue("AutoSessionAddress", out var asa) && asa.Trim().Length > 0) config.AutoSessionAddress = asa.Trim();
                 config.AutoSessionPort = GetInt(values, "AutoSessionPort", 27750);
@@ -686,6 +726,7 @@ RestoreSaveOnStart =
                 config.ParallelZombies = GetBool(values, "ParallelZombies", true);
                 config.FlowFields = GetBool(values, "FlowFields", true);
                 config.OverlapDrawing = GetBool(values, "OverlapDrawing", true);
+                config.DrawDuringLoad = GetBool(values, "DrawDuringLoad", false);
                 // Test only (user, 2026-12-02: removed from the options, it bought frames at the cost of ticks). The old key
                 // "DecoupledDrawing" is ignored on purpose, so a player who had it on is back to drawing tied to the tick.
                 config.DecoupledDrawing = GetBool(values, "TestDecoupledDrawing", false);
@@ -700,6 +741,18 @@ RestoreSaveOnStart =
                 config.TestBuildingColorPercent = GetInt(values, "TestBuildingColorPercent", 0);
                 config.TestColorAllSettlement = GetInt(values, "TestColorAllSettlement", 0);
                 config.TestGiftAtTick = GetInt(values, "TestGiftAtTick", 0);
+                config.TestFoundHqAtTick = GetInt(values, "TestFoundHqAtTick", 0);
+                config.TestKillStartUnitAtTick = GetInt(values, "TestKillStartUnitAtTick", 0);
+                config.TestMapImage = GetBool(values, "TestMapImage", false);
+                config.TestRingPercent = GetInt(values, "TestRingPercent", 0);
+                config.TestVenomWallAtTick = GetInt(values, "TestVenomWallAtTick", 0);
+                config.TestNoWallSight = GetBool(values, "TestNoWallSight", false);
+                config.TestVenomGap = GetBool(values, "TestVenomGap", false);
+                config.TestFarmAtTick = GetInt(values, "TestFarmAtTick", 0);
+                config.TestHouseUpgradeAtTick = GetInt(values, "TestHouseUpgradeAtTick", 0);
+                config.TestGameEndAtTick = GetInt(values, "TestGameEndAtTick", 0);
+                config.TestWaveTrackTicks = GetInt(values, "TestWaveTrackTicks", 0);
+                config.TestStrongholdBuildAtTick = GetInt(values, "TestStrongholdBuildAtTick", 0);
                 config.TestPlayerOverview = GetBool(values, "TestPlayerOverview", false);
                 config.TestViewAllyAtTick = GetInt(values, "TestViewAllyAtTick", 0);
                 config.TestWaveAtTick = GetInt(values, "TestWaveAtTick", 0);
@@ -728,6 +781,7 @@ RestoreSaveOnStart =
                 if (values.TryGetValue("TestSpawnUnits", out var spawn)) config.TestSpawnUnits = spawn.Trim();
                 if (values.TryGetValue("TestRankTooltip", out var rankTip)) config.TestRankTooltip = rankTip.Trim();
                 config.AutoSessionVeterancy = GetBool(values, "AutoSessionVeterancy", false);
+                if (values.TryGetValue("AutoSessionHunger", out var hunger)) config.AutoSessionHunger = hunger.Trim();
                 config.TestResyncAtTick = GetInt(values, "TestResyncAtTick", 0);
                 config.TestPhysicsOnTickThread = GetBool(values, "TestPhysicsOnTickThread", false);
                 config.TestPendingCull = GetBool(values, "TestPendingCull", true);

@@ -22,11 +22,17 @@ namespace TABMultiplayer.Settlements
     /// </summary>
     internal static class Colors
     {
-        // Index = lobby colour (Session.ColorNames: Blue, Green, Yellow, Purple).
+        // Index = lobby colour (Session.ColorNames: Blue, Green, Yellow, Purple, Cyan, Orange, Pink, White).
         private static readonly Color[] MapColors =
-            { Color.FromArgb(70, 150, 255), Color.FromArgb(70, 225, 70), Color.FromArgb(255, 220, 40), Color.FromArgb(185, 95, 255) };
+        {
+            Color.FromArgb(70, 150, 255), Color.FromArgb(70, 225, 70), Color.FromArgb(255, 220, 40), Color.FromArgb(185, 95, 255),
+            Color.FromArgb(40, 220, 230), Color.FromArgb(255, 145, 30), Color.FromArgb(255, 110, 190), Color.FromArgb(235, 235, 235),
+        };
         private static readonly Color[] Tints =
-            { Color.FromArgb(115, 160, 255), Color.FromArgb(135, 255, 135), Color.FromArgb(255, 230, 100), Color.FromArgb(195, 130, 255) }; // stronger (user, 2026-12-01)
+        {
+            Color.FromArgb(115, 160, 255), Color.FromArgb(135, 255, 135), Color.FromArgb(255, 230, 100), Color.FromArgb(195, 130, 255), // stronger (user, 2026-12-01)
+            Color.FromArgb(120, 240, 245), Color.FromArgb(255, 180, 100), Color.FromArgb(255, 150, 210), Color.FromArgb(250, 250, 250),
+        };
 
         private static readonly Dictionary<ulong, Color> Applied = new Dictionary<ulong, Color>();
         private static readonly Dictionary<ulong, DXObject> Chevrons = new Dictionary<ulong, DXObject>();
@@ -37,6 +43,9 @@ namespace TABMultiplayer.Settlements
             Applied.Clear();
             Chevrons.Clear();
             ChevronSign.Clear();
+            Rings.Clear();
+            RingColor.Clear();
+            RingOwner.Clear();
         }
 
         /// <summary>Lobby colour index of a settlement: that of its lowest player slot.</summary>
@@ -84,7 +93,8 @@ namespace TABMultiplayer.Settlements
             [HarmonyPrefix]
             private static void Prefix()
             {
-                if (!Determinism.DeterminismTest.LevelReady || ++_frame % 10 != 0) return;
+                if (!Determinism.DeterminismTest.LevelReady) return;
+                if (++_frame % 10 != 0) return;
                 if (!(Settlements.Active || TestAll > 0))
                 {
                     try { UpdateVeteransOnly(); }
@@ -129,10 +139,103 @@ namespace TABMultiplayer.Settlements
                 CSelectable selectable = e.get_CSelectable();
                 if (selectable?._OSelector != null) selectable._OSelector.ColorHue = MapColor(s); // made before the owner was known
                 UpdateChevron(e, o);
+                UpdateRing(e, o, s);
                 VersusFog.UpdateForeign(e, o);
             }
             foreach (ulong gone in Applied.Keys.Where(id => !seen.Contains(id)).ToList()) Applied.Remove(gone);
             foreach (ulong gone in Chevrons.Keys.Where(id => !seen.Contains(id)).ToList()) RemoveChevron(gone);
+            foreach (ulong gone in Rings.Keys.Where(id => !seen.Contains(id)).ToList()) RemoveRing(gone);
+        }
+
+        // ---------------- settlement ring under every unit (user, 2026-12-10: "own units must be easy to tell apart") ----------------
+
+        private static readonly Dictionary<ulong, DXObject> Rings = new Dictionary<ulong, DXObject>();
+        private static readonly Dictionary<ulong, int> RingColor = new Dictionary<ulong, int>();
+        private static readonly Dictionary<int, DXImage> RingImages = new Dictionary<int, DXImage>();
+
+        private static readonly Dictionary<ulong, ZXEntity> RingOwner = new Dictionary<ulong, ZXEntity>();
+
+        /// <summary>
+        /// The ring lies on the ground under the unit, where the game draws its selection circle (the isometric middle
+        /// layer, under the sprites, in world units), so it is lit and shaded like the ground and never covers the unit.
+        /// </summary>
+        private static void UpdateRing(ZXEntity e, DXObject o, int s)
+        {
+            if (!(e is Unit)) return;
+            DXObject layer = DXIsometricGridObject.Current?.IsometricMiddle;
+            if (layer == null) return;
+            int ci = ColorIndex(s);
+            bool has = Rings.TryGetValue(e.ID, out DXObject ring);
+            if (has && (ring.Parent != layer || !RingColor.TryGetValue(e.ID, out int shown) || shown != ci)) { RemoveRing(e.ID); has = false; }
+            if (!has)
+            {
+                ring = new DXObject { Image = RingImage(ci), InheritImageAttributes = false };
+                layer.AddObject(ring);
+                Rings[e.ID] = ring;
+                RingColor[e.ID] = ci;
+                RingOwner[e.ID] = e;
+            }
+            float size = Math.Max(e.Width, e.Height) * e.SelectorAreaFactor * RingWidth;
+            ring.Width = size;
+            ring.Height = size;
+            ring.Center = e.Position;
+        }
+
+        /// <summary>Every frame: the rings follow their units (the colours are checked only every 10th frame).</summary>
+        /// <summary>
+        /// The ring follows the unit where it is drawn. The frame's render update (DXGame.SetCamera, in parallel) puts the
+        /// smooth, interpolated position into Position (display only, Determinism.RenderPosition) and the next logic tick
+        /// puts the tick's position back, so reading Position later in the frame (RenderFrame) sometimes saw one and
+        /// sometimes the other: the ring stuttered behind a walking unit (user, 2026-12-10). Here it reads the drawn
+        /// position, right after the game set it. Rings changes only in RenderFrame (main thread, not during this loop),
+        /// and each call touches only its own unit's ring.
+        /// </summary>
+        [HarmonyPatch(typeof(DXEntity), "UpdateSceneObjectParallel")]
+        private static class RingFollowPatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix(DXEntity __instance)
+            {
+                if (Rings.Count == 0 || !Rings.TryGetValue(__instance.ID, out DXObject ring)) return;
+                ring.Center = __instance.Position;
+            }
+        }
+
+        private static float RingWidth => (Determinism.DeterminismTest.CurrentConfig?.TestRingPercent ?? 0) > 0 ? Determinism.DeterminismTest.CurrentConfig.TestRingPercent / 100f : 1.4f;
+
+        private static Color Lighter(Color c) => Color.FromArgb(Math.Min(255, c.R + 40), Math.Min(255, c.G + 40), Math.Min(255, c.B + 40));
+
+        private static void RemoveRing(ulong id)
+        {
+            if (!Rings.TryGetValue(id, out DXObject ring)) return;
+            Rings.Remove(id);
+            RingColor.Remove(id);
+            RingOwner.Remove(id);
+            try { ring.Parent?.RemoveObject(ring); }
+            catch (Exception ex) { Log.Error("Settlements: removing a ring failed", ex); }
+        }
+
+        /// <summary>A thick ring in the settlement colour with a dark edge, slightly filled: clear on grass, earth and snow.</summary>
+        private static DXImage RingImage(int colorIndex)
+        {
+            if (RingImages.TryGetValue(colorIndex, out DXImage image)) return image;
+            Color c = MapColors[colorIndex];
+            image = DXImage.FromFunction(() =>
+            {
+                var bmp = new Bitmap(256, 256);
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.Clear(Color.Transparent);
+                    var r = new RectangleF(16, 16, 224, 224);
+                    using (Brush fill = new SolidBrush(Color.FromArgb(90, c))) g.FillEllipse(fill, r);
+                    using (Pen edge = new Pen(Color.FromArgb(220, 0, 0, 0), 30f)) g.DrawEllipse(edge, r);
+                    using (Pen ring = new Pen(Color.FromArgb(255, c), 18f)) g.DrawEllipse(ring, r);
+                }
+                return bmp;
+            });
+            RingImages[colorIndex] = image;
+            return image;
         }
 
         /// <summary>A game without settlements (one colony, or single player): only the veteran chevrons.</summary>

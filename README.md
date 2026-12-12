@@ -1,213 +1,79 @@
-<img width="662" height="601" alt="image" src="https://github.com/user-attachments/assets/ecba2aa8-f5db-473a-9aa3-1c3a5778fa77" />
+# They Hunger
 
-# TAB Multiplayer
+**벽을 짓고, 함께 살아남다.** *They Are Billions*를 위한 협동 생존 모드(벽짓살)입니다.
+스타크래프트 유즈맵 "데이헝거"식 생존 방식을 데이 아 빌리언즈로 옮기는 것을 목표로 합니다.
 
-**They Are Billions, together.** Build one colony with up to 3 friends, or each defend your own settlement on a
-shared map, or race each other to be the last one standing, while tens of thousands of zombies close in on all of you.
+> **비공식 팬 모드입니다.** Numantian Games와 관계가 없으며 지원을 받지 않습니다.
+> "They Are Billions"는 Numantian Games의 상표입니다. 모드에는 게임 파일이 포함되어 있지 않으며,
+> 플레이하려면 모든 플레이어가 스팀판 게임을 갖고 있어야 합니다.
 
-*They Are Billions* never had multiplayer. This mod adds it: invite your Steam friends with one click, play on your
-LAN, or connect by IP address. Every PC runs the full game in perfect step with the others, so a horde that breaks
-through your wall breaks through it for everyone at exactly the same moment.
+## 상태
 
-> A free, unofficial fan mod. Not made or supported by Numantian Games. Use it at your own risk and keep backups of
-> saves you care about.
+**개발 중입니다 (친구들과 시험 플레이 단계).** 메인 메뉴의 "THEY HUNGER"로 혼자 또는 친구와 시작합니다.
 
-## What you get
+지금 되는 것:
+- 512 × 512 고정 맵: 바위산으로 둘러싸인 명당 42개, 가운데 좀비 기지
+- 시작 유닛 1기로 원하는 명당을 골라 본부 건설 (먼저 세운 사람이 차지)
+- 플레이어마다 독립 기지와 독립 경제, 모든 건물을 제한 없이 레벨업
+- 가운데 좀비 기지에서 날이 갈수록 강해지는 웨이브, 살아 있는 본부마다 나눠 공격
+- 스팀 초대, LAN, IP로 최대 8인 협동. 혼자 하는 게임도 저장·불러오기 가능
 
-**Three ways to play** (the host picks the **Mode** in the lobby)
-- **One settlement**: everyone commands the same colony. One builds the economy, another holds the walls, a third
-  scouts with rangers. Every order from every player counts.
-- **Co-op**: everyone gets their own Command Center, resources, research and army on a bigger map, side by side.
-  The swarms come for all of you; help a neighbour or watch them fall. Friends with the same settlement number share
-  one, and vote on the mayors together. Each settlement has its own energy area: nobody can build inside another
-  player's area or let their own area overlap it. A building that is refused gives its resources back.
-- **Versus**: like co-op, but you start in the corners and may attack each other too. Last colony standing wins.
+목표: 벽 강화, 최종 보스
 
-**Start any game you like**
-- A **new map**: choose theme, size, duration and how many infected (up to giant 512 x 512 on nightmare).
-- One of your **own saves**, or continue an earlier **multiplayer game**: everyone who joins under the same name gets
-  their own settlement back.
-- **Resources x1 / x1.5 / x2 / x3** for a faster, more relaxed or more chaotic game.
-- **Expert veterancy** (optional): five ranks instead of one, each harder to earn and with bigger bonuses, also for
-  big units like the Titan. The top ranks give units special abilities.
-- **Find open games**: *Multiplayer > Find game* lists the games of your Steam friends, your network and, if the host
-  made the lobby public, players all over the world.
+## 설치 (플레이어용)
 
-**Made for playing together**
-- **Chat** (Enter). In versus, start a line with `/t` to talk to your own team only.
-- **Ping the map** with Alt + click: "zombies HERE!".
-- **See what your teammates are building:** their placements show at once as ghosts in their colour, also while paused.
-- **See what your teammates selected:** a circle in their colour around their units and buildings; your own
-  selection shows in your colour.
-- **Veterans wear chevrons** above their heads, so you can spot your best troops at a glance.
-- **Tab** shows every player: settlement, ping, colonists and army.
-- **Pause together**: Space asks the others; the game pauses once everyone agrees.
-- **Save and play on later.** The host saves from the Esc menu; multiplayer saves are kept apart from your own.
-- **Dropped out?** Just join again. A moment later you are back in your colony.
-- **End screen** with a row per player: zombies killed, most colonists, losses.
+필요한 것: 스팀판 They Are Billions (1.0.14.29, 스팀 최신 버전).
 
-**It looks after itself**
-- **Updates itself** every time you start the game. Everybody plays the same version without thinking about it.
-- **Runs smoothly on big maps.** Zombies far from every
-  colony think a little less often until they come closer. On a giant nightmare map with ~50,000 zombies a modern laptop keeps the full **30 game steps per second**.
-- **Out of sync?** In the rare case the PCs disagree, the host corrects the difference while the game runs. If that
-  is not enough, the host reloads everyone onto the same game automatically within seconds, and you play on.
-- **Play again and again.** Leave a game and host or join the next one, without restarting They Are Billions.
-- **Your own saves stay safe.** A multiplayer game never deletes your single-player saves or campaigns, and
-  multiplayer saves are kept in their own folder. See *Lost a save or campaign progress?* below.
-- **Replays**: every game is recorded, so you can watch it again with the whole map visible.
-
-## What's new
-
-- **Co-op: your own energy area.** Players can no longer build in each other's powered area or overlap it. A refused
-  building gives its resources back.
-- **Fixed:** in co-op the host could get "no energy" when building in his own powered area.
-- **Desyncs are corrected while you play**, mostly without a reload.
-- **Fixed:** a second Steam game without restarting They Are Billions could stand still at the start. Games one after
-  another (Steam and LAN) now work.
-- **Fixed:** after leaving a friend's game, your own saves could be missing from the main menu until you restarted.
-- **Save guard:** saves and campaigns that an older version of the mod left in another folder are put back once,
-  your save folder is backed up, and campaigns are copied to where Steam Cloud backs them up.
-
-## Installing (5 minutes)
-
-You need *They Are Billions* from Steam. Close the game, then:
-
-1. Press the **Windows key**, type **PowerShell** and press **Enter**. A blue (or black) window opens.
-2. Copy this line, paste it into that window (right-click pastes) and press **Enter**:
-
+1. 게임을 끕니다.
+2. 시작 메뉴에서 **PowerShell**을 열고 아래 한 줄을 붙여 넣은 뒤 Enter를 누릅니다(관리자 권한은 보통 필요 없습니다).
    ```powershell
-   irm https://raw.githubusercontent.com/patatties/TABMultiplayer/master/install.ps1 | iex
+   irm https://raw.githubusercontent.com/podbvz11-ui/They-Hunger/main/install.ps1 | iex
    ```
+3. 스팀으로 게임을 켜면 메인 메뉴 구석에 "They Hunger 빌드 …"가 보이고, **THEY HUNGER** 메뉴가 생깁니다.
 
-3. Wait until it says **All done!**
-4. Start They Are Billions from Steam as usual. The main menu now has a **Multiplayer** button. That's it.
+설치 스크립트가 하는 일: 스팀 라이브러리에서 게임 폴더를 찾고, 모드 로더 [TABModLoader 1.1.9](https://codeberg.org/JKstring/TABModLoader)를
+내려받아 해시를 확인한 뒤 원래 게임 실행 파일을 `TheyAreBillions.original.exe`로 보관하고 로더로 바꿉니다.
+그다음 최신 모드를 `Mods\TheyHunger`에 설치합니다. 이후에는 게임을 켤 때마다 모드가 스스로 업데이트됩니다.
 
-The installer finds your game, installs the mod loader
-([TABModLoader](https://codeberg.org/JKstring/TABModLoader), which loads mods into the game) and this mod. Your
-original game program is kept as `TheyAreBillions.original.exe`, so you can always go back.
-
-**"Windows does not allow changes"?** Right-click PowerShell and choose **Run as administrator**, then try again.
-
-### "Windows protected your PC"
-
-The first time you start the game after installing, Windows may show a blue **Windows protected your PC**
-(SmartScreen) window. That happens because the mod loader is made by hobbyists and is not signed with a paid
-certificate, so Windows does not know it yet. It is not a virus warning.
-
-Click **More info**, then **Run anyway**. Windows remembers this, so you only do it once.
-
-Do you get no Multiplayer button at all and no warning? Then Windows' **Smart App Control** may have blocked the mod
-silently. Go to *Windows Security > App & browser control > Smart App Control* to check whether it is on. We are
-working on signing the mod so this is no longer needed.
-
-### Repairing, updating and removing
-
-- **Something broken?** Run the same line from step 2 again. It repairs the installation.
-- **Updates** come by themselves at game start (you can switch that off in *Options > Multiplayer*).
-- **Steam updated or verified the game** and Multiplayer is gone? Run the line from step 2 again.
-- **Uninstall** (puts the original game back):
-
+- 게임이 다른 곳에 있어 찾지 못하면: 스크립트를 내려받아
+  `powershell -ExecutionPolicy Bypass -File install.ps1 -GameDir "D:\게임 폴더\They Are Billions"`
+- 제거(원래 실행 파일 복원, 모드 삭제):
   ```powershell
-  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/patatties/TABMultiplayer/master/install.ps1))) -Uninstall
+  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/podbvz11-ui/They-Hunger/main/install.ps1))) -Uninstall
   ```
+- 함께 플레이하는 사람은 모두 같은 빌드여야 합니다. 자동 업데이트가 맞춰 주지만, 다르면 로비에 들어갈 수 없습니다.
 
-Rather do it by hand, or is your game not in Steam's library? See [docs/install.md](docs/install.md).
+## 맵 출처
 
-## Playing
+명당(벽으로 둘러싼 방)과 통로로 이루어진 맵 구조와 생존 방식은 스타크래프트 유즈맵 **"데이헝거"**에서 가져왔습니다.
+맵 자체는 이 저장소의 에디터 도구(`src/TheyHunger.EditorTools`, `cells` 명령)로 새로 만들었습니다.
 
-**Hosting:** *Multiplayer > Host game > Create lobby*. Pick a new map or a save, choose the mode, and invite your
-friends from the Steam friends list (or give them your IP address). Press start when everyone is in.
+## 기반
 
-**Joining:** accept the Steam invite, or right-click the host in your friends list and choose **Join game**.
+이 모드는 [patatties/TABMultiplayer](https://github.com/patatties/TABMultiplayer)(MIT)를 포크해 만듭니다.
+락스텝 멀티플레이, 스팀 로비와 초대, 결정론적 시뮬레이션, 독립 기지(Co-op) 같은 기반 기능은 모두 원작의 것입니다.
+모드 로딩은 JKstring의 [TABModLoader](https://codeberg.org/JKstring/TABModLoader)가 담당합니다.
+물리 라이브러리는 [Chipmunk2D](https://chipmunk-physics.net/)와 musl의 수학 함수를 사용합니다
+([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
 
-**Stopping:** the host chooses **Save and Exit** in the Esc menu. Next time, the host opens a lobby and picks that
-save under **Or continue a multiplayer save**.
+## 빌드 (개발자용)
 
-Everyone needs the same version of the game (1.0.14.29, the current Steam version) and the mod; the auto-update takes
-care of the mod.
-
-### Tips
-
-- **The slowest PC sets the speed for everyone.** The top line shows "fps" and "ticks/s". 30 ticks/s is full
-  speed. Giant maps with many infected ask the most of a PC.
-- **For the most speed** the host keeps *Options > Multiplayer > Debug logs* off. The speed-ups are always on;
-  there is nothing else to set.
-- **High ping?** The game adds a small input delay by itself, so it stays smooth. The ping of every player is at the
-  top of the screen.
-
-### Something went wrong?
-
-After every game the mod writes one zip file into `Mods\TABMultiplayer\game-zips` in the game folder: the replay and
-all logs of that game (on the host also the logs of the other players). Send us that one file with a short
-description of what happened, or [open an issue](https://github.com/patatties/TABMultiplayer/issues).
-
-**Lost a save or campaign progress?** Older versions of the mod could make the game save into another folder for a
-while, so a save seemed gone. The mod now looks there once and puts such saves and campaigns back into your save
-folder (`Documents\My Games\They Are Billions\Saves`) by itself. It never overwrites a file: a newer copy of a save you
-still have goes to `Saves\TABMultiplayer-recovered`, and a save you deleted yourself stays deleted. At every start
-the mod also keeps a copy of your save folder in `Documents\My Games\They Are Billions\TABMultiplayer\save-backups`
-(the last 10 versions; campaign files it was about to touch also in `...\TABMultiplayer\campaign-backups`). Save files can't be renamed (the game ties them to their name): copy one back under
-its own name while the game is closed.
-TAB Multiplayer also keeps a copy of your campaign in Saved Games so Steam Cloud backs it up (the game itself never
-uploads campaigns).
-
-**Watching a replay:** put `PlayReplay=<folder name>` (a folder in `Mods\TABMultiplayer\replays`) or
-`PlayReplay=<zip name>` in `Mods\TABMultiplayer\TABMultiplayer.ini` and start the game. Remove the line afterwards.
-
-## License and credits
-
-MIT licensed: see [LICENSE](LICENSE). The mod is loaded by [TABModLoader](https://codeberg.org/JKstring/TABModLoader)
-(JKstring) and patches the game with [Harmony](https://github.com/pardeike/Harmony). Our physics library builds on
-[Chipmunk2D](https://chipmunk-physics.net/) and musl's math functions. We also learned from
-[TABMP](https://github.com/Tanaille/TABMultiplayer), Tanaille's independent multiplayer mod for the same game.
-Details and license texts: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-
----
-
-## For developers
-
-**This repo contains only our own code** (plus the open-source physics and math sources in `native/`, see
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)). Decompiled game code, game/engine DLLs and
-savegames never go in here (see `.gitignore`). This folder is in OneDrive, so keep all
-of that in local, non-synced folders (`C:\Mods\...`).
-
-## Layout
-
-| Path | What |
-|---|---|
-| `src/TABMultiplayer/` | Mod DLL (net472, Harmony 2.4.2 from the loader) |
-| `mod/ModInfos.json` | Mod manifest for TABModLoader |
-| `tools/extract-refs.ps1` | Extracts reference assemblies from the loader exe |
-| `docs/` | Performance notes ([performance.md](docs/performance.md)), research notes (no game code, names only), design, install guide, Steam test |
-| `changelog-decisions.md` | Decisions and bigger changes, by the user or Claude (keep it up to date) |
-| `build/Mods/TABMultiplayer/` | Packaged mod after a build (git-ignored) |
-
-## Reference assemblies (once)
-
-The game exe encrypts its engine DLLs (Eazfuscator). The TABModLoader exe embeds them
-unencrypted (Costura), so we extract them from there into `C:\Mods\TAB-refs`:
+필요한 것: Windows, [.NET SDK](https://dotnet.microsoft.com/download) 8 이상, [Zig](https://ziglang.org/)(물리 라이브러리),
+스팀판 They Are Billions 1.0.14.29와 TABModLoader 1.1.9.
 
 ```powershell
-.\tools\extract-refs.ps1 -LoaderExe "C:\Mods\_downloads\TABModLoader-v1.1.9\unzipped\TheyAreBillions_ModLoaderUpdate.exe"
+# 1회: 모드 로더 exe에서 참조 어셈블리 추출 (C:\Mods\TAB-refs, 저장소 밖)
+.\tools\extract-refs.ps1 -LoaderExe "<...>\TheyAreBillions_ModLoaderUpdate.exe"
+# 1회: 자체 물리 라이브러리 빌드 (native\bin, git에 올라가지 않음)
+.\tools\build-physics.ps1
+# 빌드 (+ 게임 폴더의 Mods\TheyHunger에 배포)
+dotnet build src/TABMultiplayer -c Release -p:DeployToGame=true
 ```
 
-## Build
+게임 폴더는 사용자 환경 변수 `TAB_GAMEDIR`로 지정합니다. 자세한 개발 규칙은 [CLAUDE.md](CLAUDE.md)를 보세요.
 
-```powershell
-dotnet build src/TABMultiplayer -c Release                      # -> build\Mods\TABMultiplayer
-dotnet build src/TABMultiplayer -c Release -p:DeployToGame=true # also copies to <game>\Mods\TABMultiplayer
-```
+**이 저장소는 공개 저장소입니다.** 게임 파일, 디컴파일한 코드, 세이브 파일은 절대 커밋하지 않습니다.
 
-Override paths with `-p:TabRefs=...` and `-p:GameDir=...`.
+## 라이선스
 
-## Install (test PC)
-
-1. Back up `TheyAreBillions.exe`. TABModLoader **replaces** it (v1.1.9 is built on game 1.0.14.29).
-2. Rename `TheyAreBillions_ModLoaderUpdate.exe` to `TheyAreBillions.exe` in the game folder,
-   then start the game once so it creates `Mods\`.
-3. Copy `build\Mods\TABMultiplayer` to `<game>\Mods\`.
-4. Check `<game>\Mods\TABMultiplayer\TABMultiplayer.log` and
-   `Documents\My Games\They Are Billions\ZXLog.txt` (lines starting with `[TABMultiplayer]`).
-
-Uninstall: restore the backup exe, or use Steam's "Verify integrity of game files".
+MIT. [LICENSE](LICENSE)를 보세요. 원작 TABMultiplayer의 저작권 표시를 유지합니다.

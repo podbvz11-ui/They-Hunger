@@ -57,7 +57,7 @@ namespace TABMultiplayer.UI
         }
 
         /// <summary>The question (also the ui-check command "demolish").</summary>
-        internal static void Ask(int count, Action onYes, Action onNo) => Ask("Demolish", "Demolish " + count + " buildings?", onYes, onNo);
+        internal static void Ask(int count, Action onYes, Action onNo) => Ask("철거", "건물 " + count + "개를 철거하시겠습니까?", onYes, onNo);
 
         private static void Ask(string title, string text, Action onYes, Action onNo)
         {

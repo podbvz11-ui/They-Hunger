@@ -63,6 +63,14 @@ namespace TABMultiplayer.Settlements
         /// Start of a session game: "1,1,2" = the settlement of each player in <paramref name="players"/> (same order).
         /// Empty, or everyone in one settlement = off.
         /// </summary>
+        private static int _configuredAtLoad = -1;
+
+        /// <summary>
+        /// A session game was configured and its level has not loaded yet: the level on screen is the one before (a resync,
+        /// rejoin or the next game reloads), and the settlement tables already belong to the next one.
+        /// </summary>
+        public static bool AwaitingLoad => _configuredAtLoad == Determinism.DeterminismTest.LevelLoads;
+
         public static void Configure(List<int> players, string spec)
         {
             lock (Gate)
@@ -73,12 +81,15 @@ namespace TABMultiplayer.Settlements
             PlayerToSettlement.Clear();
             StartCells.Clear();
             _loadedSidecar = null;
+            _configuredAtLoad = Determinism.DeterminismTest.LevelLoads;
             Economy.Reset();
             EnergyGrids.Reset();
             EnergyAreas.Reset();
             BuildDestroyGuard.Reset();
             VersusFog.Reset();
             SwarmTargets.Reset();
+            ZombieBase.Reset();
+            GameEnd.Reset();
             Stats.Reset();
             Defeat.Reset();
             Colors.Reset();
@@ -86,6 +97,9 @@ namespace TABMultiplayer.Settlements
             Determinism.BuildRefund.Reset();
             Mayors.Reset();
             MayorParams.Reset();
+            Founding.Reset();
+            BuildingLevels.Reset();
+            UI.DevMode.Reset();
             VersusRules.Reset();
             _cameraDone = false;
             _assignLogs = 0;
@@ -187,6 +201,7 @@ namespace TABMultiplayer.Settlements
         /// </summary>
         public static void ProcessPending()
         {
+            Founding.OnFrameStart(); // also a game of one
             if (!Active) return;
             Economy.CheckLevel();
             if (!_cameraDone) CameraToOwnStart();
@@ -207,11 +222,12 @@ namespace TABMultiplayer.Settlements
             foreach (DXEntity e in pending)
             {
                 if (e.Disposed || !(e is ZXEntity z) || z.Team != ZXTeamType.Player) continue;
-                int s = NearestStart(e.Cell);
+                int planned = Founding.PlannedOwner(e); // They Hunger's start units (no start yet)
+                int s = planned > 0 ? planned : NearestStart(e.Cell);
                 if (s == 0) continue;
                 bool added = false;
                 lock (Gate) if (!Owner.ContainsKey(e.ID)) { Owner[e.ID] = s; added = true; }
-                if (added) { LogAssignment(e, s, "nearest start"); MayorParams.PointAtOwn(e); VersusRules.Enqueue(e); }
+                if (added) { LogAssignment(e, s, planned > 0 ? "start unit" : "nearest start"); MayorParams.PointAtOwn(e); VersusRules.Enqueue(e); }
             }
             VersusRules.Process();
         }
@@ -245,6 +261,7 @@ namespace TABMultiplayer.Settlements
             {
                 int own = SettlementOfPlayer(Net.Lockstep.LocalPlayer);
                 if (own < 1 || own > StartCells.Count) return; // also settlement 1: its start need not be the game's
+                if (StartCells[own - 1] == Point.Empty) return; // They Hunger: not founded yet (Founding shows the start unit)
                 ZXSystem_GameLevel level = ZXSystem_GameLevel.get_Current();
                 if (level == null) return;
                 RectangleF before = level.Scene.CameraArea;
@@ -312,6 +329,7 @@ namespace TABMultiplayer.Settlements
             long bestD = long.MaxValue;
             for (int i = 0; i < StartCells.Count; i++)
             {
+                if (StartCells[i] == Point.Empty) continue; // not founded yet (They Hunger)
                 long dx = cell.X - StartCells[i].X, dy = cell.Y - StartCells[i].Y;
                 long d = dx * dx + dy * dy;
                 if (d < bestD) { bestD = d; best = i + 1; }
@@ -342,6 +360,7 @@ namespace TABMultiplayer.Settlements
             public bool Versus;
             public int Count;
             public float Resources = 1f;
+            public int FinalDay = HungerRules.DefaultFinalDay, ToughPerDay = HungerRules.DefaultTough, WavePercent = HungerRules.DefaultWaves;
             public readonly List<(int Settlement, string Name)> Players = new List<(int, string)>();
         }
 
@@ -357,12 +376,22 @@ namespace TABMultiplayer.Settlements
                     if (f[0] == "count" && f.Length == 2) int.TryParse(f[1], out info.Count);
                     else if (f[0] == "mode" && f.Length == 2) info.Versus = f[1] == "versus";
                     else if (f[0] == "resources" && f.Length == 2) float.TryParse(f[1], NumberStyles.Float, CultureInfo.InvariantCulture, out info.Resources);
+                    else if (f[0] == "hunger" && f.Length == 4)
+                    {
+                        int.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out info.FinalDay);
+                        int.TryParse(f[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out info.ToughPerDay);
+                        int.TryParse(f[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out info.WavePercent);
+                    }
                     else if (f[0] == "player" && f.Length >= 3 && int.TryParse(f[1], out int s)) info.Players.Add((s, string.Join(" ", f.Skip(2))));
                 }
                 return info.Count > 1 ? info : null;
             }
             catch (Exception ex) { Log.Error("Settlements: could not read " + sidecarPath, ex); return null; }
         }
+
+        /// <summary>They Hunger's rules of this game (HungerRules), for the lobby when it is resumed.</summary>
+        private static string HungerLine() => "hunger " + HungerRules.FinalDay.ToString(CultureInfo.InvariantCulture) + " "
+            + HungerRules.ToughPerDay.ToString(CultureInfo.InvariantCulture) + " " + HungerRules.WavePercent.ToString(CultureInfo.InvariantCulture);
 
         private static void WriteSidecar(string savePath)
         {
@@ -376,6 +405,7 @@ namespace TABMultiplayer.Settlements
             // Resuming from the lobby (AoE2-like): the mode and who played which settlement (by name).
             sb.AppendLine("mode " + (Versus ? "versus" : "coop"));
             sb.AppendLine("resources " + ResourceBoost.Factor.ToString("0.##", CultureInfo.InvariantCulture));
+            sb.AppendLine(HungerLine());
             for (int s = 1; s <= Count; s++)
             {
                 List<string> names = Net.Session.Slots.Where(x => x.Taken && SettlementOfPlayer(x.Player) == s && !string.IsNullOrWhiteSpace(x.Name))
@@ -384,6 +414,18 @@ namespace TABMultiplayer.Settlements
                 foreach (string name in names) sb.Append("player ").Append(s).Append(' ').Append(name).AppendLine();
             }
             Economy.WriteSidecar(sb);
+            BuildingLevels.WriteSidecar(sb);
+            File.WriteAllText(SidecarPath(savePath), sb.ToString());
+        }
+
+        /// <summary>A They Hunger game without settlements (one player): its building levels only.</summary>
+        private static void WriteSoloSidecar(string savePath)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("TABMultiplayer settlements 1");
+            sb.AppendLine("count 1");
+            sb.AppendLine(HungerLine());
+            BuildingLevels.WriteSidecar(sb);
             File.WriteAllText(SidecarPath(savePath), sb.ToString());
         }
 
@@ -398,6 +440,7 @@ namespace TABMultiplayer.Settlements
                 else if (f[0] == "econ") Economy.ReadSidecarLine(f);
                 else if (f[0] == "research") Economy.ReadResearchLine(f);
                 else if (f[0] == "mayor" || f[0] == "mayorimg" || f[0] == "bonus") Economy.ReadMayorLine(f);
+                else if (BuildingLevels.IsSidecarLine(f[0])) BuildingLevels.ReadSidecarLine(f);
                 else if (f[0] == "fallen" && f.Length == 2) Defeat.MarkFallen(int.Parse(f[1], CultureInfo.InvariantCulture));
                 else if (f[0] == "player" && f.Length >= 3 && int.TryParse(f[1], out int ps))
                 {
@@ -411,7 +454,7 @@ namespace TABMultiplayer.Settlements
                 }
             }
             _loadedSidecar = path;
-            Log.Info("Settlements: read " + owners + " owners and " + StartCells.Count + " starts from " + path);
+            Log.Info("Settlements: read " + owners + " owners, " + StartCells.Count + " starts and " + BuildingLevels.Count + " building levels, " + WallLevels.Count + " wall levels from " + path);
         }
 
         [HarmonyPatch(typeof(ZXGame), nameof(ZXGame.SaveGame))]
@@ -420,13 +463,15 @@ namespace TABMultiplayer.Settlements
             [HarmonyPrefix]
             private static void Prefix(string name)
             {
-                if (!Active || string.IsNullOrEmpty(name)) return;
+                if (string.IsNullOrEmpty(name)) return;
+                bool solo = !Active && Founding.Enabled; // a They Hunger game of one player: its building levels
+                if (!Active && !solo) return;
                 try
                 {
                     string file = DXHelper_Path.FixFileName(name) ?? "Game";
                     string path = Path.IsPathRooted(file) ? file : Path.Combine(ZXGame.get_SaveGameFolder(), file);
-                    WriteSidecar(path);
-                    Log.Info("Settlements: owners saved next to " + path);
+                    if (solo) WriteSoloSidecar(path); else WriteSidecar(path);
+                    Log.Info("Settlements: " + (solo ? "building levels (one player)" : "owners") + " saved next to " + path);
                 }
                 catch (Exception ex) { Log.Error("Settlements: could not write the sidecar file", ex); }
             }
@@ -448,7 +493,28 @@ namespace TABMultiplayer.Settlements
             {
                 string save = _loadingSave;
                 _loadingSave = null;
-                if (!Active || ZXGame.get_Current()?.LoadingSaveGame != true || string.IsNullOrEmpty(save)) return;
+                bool loading = ZXGame.get_Current()?.LoadingSaveGame == true && !string.IsNullOrEmpty(save);
+                if (!Active)
+                {
+                    // No settlements (one player, or single player): only They Hunger's building levels, from the
+                    // save's sidecar if it has one; nothing left over from the game before.
+                    BuildingLevels.ClearLevels();
+                    if (!loading) return;
+                    try
+                    {
+                        string solo = SidecarPath(Path.IsPathRooted(save) ? save : Path.Combine(ZXGame.get_SaveGameFolder(), save));
+                        if (!File.Exists(solo)) return;
+                        foreach (string line in File.ReadAllLines(solo))
+                        {
+                            string[] f = line.Split(' ');
+                            if (BuildingLevels.IsSidecarLine(f[0])) BuildingLevels.ReadSidecarLine(f);
+                        }
+                        Log.Info("Settlements: read " + BuildingLevels.Count + " building levels, " + WallLevels.Count + " wall levels (one player) from " + solo);
+                    }
+                    catch (Exception ex) { Log.Error("Settlements: could not read the sidecar file", ex); }
+                    return;
+                }
+                if (!loading) return;
                 try
                 {
                     string path = SidecarPath(Path.IsPathRooted(save) ? save : Path.Combine(ZXGame.get_SaveGameFolder(), save));
@@ -706,7 +772,7 @@ namespace TABMultiplayer.Settlements
             private static void Prefix(DXEntity entity, out int __state)
             {
                 __state = _context;
-                if (!Active) return;
+                if (!Active) { if (Founding.Enabled) Updating = entity; return; } // They Hunger alone: swarm targets only
                 Updating = entity;
                 // No lock for decoration, effects and zombies (speed; zombies update on many threads at once).
                 _context = entity is ZXEntity z && z._Team == ZXTeamType.Player ? OwnerOf(entity) : 0;

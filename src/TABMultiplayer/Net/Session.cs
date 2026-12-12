@@ -16,7 +16,7 @@ using Color = System.Drawing.Color;
 namespace TABMultiplayer.Net
 {
     /// <summary>
-    /// The pre-game lobby (up to 4 players) over TCP: host on a port, join by address (LAN or IP), lobby state, chat,
+    /// The pre-game lobby (up to 8 players) over TCP: host on a port, join by address (LAN or IP), lobby state, chat,
     /// ready, save transfer and the start. The same TCP links then carry the game (Lockstep.StartSession).
     /// Steam P2P links plug into the same layer later (step 5); LAN discovery and the UI build on top of it.
     ///
@@ -43,16 +43,23 @@ namespace TABMultiplayer.Net
         public const int DefaultPort = 27750;
         public const int MaxPlayers = Lockstep.MaxPlayers;
         private const int ChunkBytes = 256 * 1024;
-        public const string SessionSaveFolderName = "TABMultiplayer-session";
+        public const string SessionSaveFolderName = "TheyHunger-session";
 
-        // Never red: that is the zombies (user, 2026-12-01).
-        public static readonly string[] ColorNames = { "Blue", "Green", "Yellow", "Purple" };
+        // Never red: that is the zombies (user, 2026-12-01). One per player slot (8 players, 2026-12-12).
+        public static readonly string[] ColorNames = { "Blue", "Green", "Yellow", "Purple", "Cyan", "Orange", "Pink", "White" };
+
+        /// <summary>The colour names as shown on screen (same order as <see cref="ColorNames"/>, which stays as the stored value).</summary>
+        public static readonly string[] ColorDisplayNames = { "파랑", "초록", "노랑", "보라", "청록", "주황", "분홍", "하양" };
+
+        /// <summary>A lobby colour (index into <see cref="ColorNames"/>) as shown on screen.</summary>
+        public static string DisplayColor(int index) =>
+            index >= 0 && index < ColorDisplayNames.Length ? ColorDisplayNames[index] : "?";
 
         public enum Phase { Idle, Connecting, Lobby, Starting, InGame }
 
         public sealed class Slot
         {
-            public int Player;           // 1..4 (slot number = player number)
+            public int Player;           // 1..MaxPlayers (slot number = player number)
             public bool Open = true;     // free for a player to join
             public bool Taken;           // a player sits here
             public string Name = "";
@@ -78,6 +85,72 @@ namespace TABMultiplayer.Net
         public enum GameMode { One, Coop, Versus }
 
         public static readonly string[] GameModeNames = { "One settlement", "Co-op", "Versus" };
+
+        /// <summary>
+        /// The game modes as shown on screen (same order as <see cref="GameModeNames"/>). GameModeNames stays English: it is
+        /// sent in the LAN answer and the Steam lobby data and written into the saves' info files (SavedGameInfo).
+        /// </summary>
+        public static readonly string[] GameModeDisplayNames = { "단일 정착지", "협동", "대전" }; // the same as MultiplayerMenu.ModeText
+
+        /// <summary>A game mode as shown on screen.</summary>
+        public static string DisplayMode(GameMode mode) =>
+            (int)mode >= 0 && (int)mode < GameModeDisplayNames.Length ? GameModeDisplayNames[(int)mode] : mode.ToString();
+
+        /// <summary>
+        /// A stored or received mode name (GameModeNames, e.g. the lobby browser's "mode" field or SavedGameInfo.Mode) as
+        /// shown on screen. Unknown text is shown as it is.
+        /// </summary>
+        public static string DisplayMode(string storedName)
+        {
+            if (string.IsNullOrEmpty(storedName)) return storedName ?? "";
+            for (int i = 0; i < GameModeNames.Length; i++)
+                if (string.Equals(GameModeNames[i], storedName.Trim(), StringComparison.OrdinalIgnoreCase)) return GameModeDisplayNames[i];
+            return storedName;
+        }
+
+        /// <summary>
+        /// A reason as shown on screen. The reasons stay English where they are made (logs, the game zip, tests); this
+        /// translates the known ones (leaving, a lost link, a reload) and shows anything else as it is.
+        /// </summary>
+        public static string DisplayReason(string reason)
+        {
+            if (string.IsNullOrEmpty(reason)) return reason ?? "";
+            if (ReasonNames.TryGetValue(reason, out string ko)) return ko;
+            const string closedBy = "connection closed by ", connectionTo = "connection to ", steamFailed = "Steam P2P connection failed (error ";
+            if (reason.StartsWith(closedBy, StringComparison.Ordinal)) return "상대가 연결을 닫음 (" + reason.Substring(closedBy.Length) + ")";
+            if (reason.StartsWith(connectionTo, StringComparison.Ordinal) && reason.Contains(" lost: "))
+            {
+                int at = reason.IndexOf(" lost: ", StringComparison.Ordinal);
+                return "연결 끊김 (" + reason.Substring(connectionTo.Length, at - connectionTo.Length) + "): " + reason.Substring(at + 7);
+            }
+            if (reason.StartsWith(steamFailed, StringComparison.Ordinal)) return "스팀 P2P 연결 실패 (오류 " + reason.Substring(steamFailed.Length);
+            if (reason.StartsWith("send failed: ", StringComparison.Ordinal)) return "보내기 실패: " + reason.Substring(13);
+            return reason;
+        }
+
+        private static readonly Dictionary<string, string> ReasonNames = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // Leave(...)
+            { "left", "나감" },
+            { "left the lobby", "방을 나감" },
+            { "closed the multiplayer screen", "멀티플레이 화면을 닫음" },
+            { "starting a new lobby", "새 방을 만듦" },
+            { "joining another lobby", "다른 방에 참가" },
+            { "replay", "리플레이" },
+            { "refused", "거부됨" },
+            { "kicked", "강퇴됨" },
+            { "the host closed the connection", "방장이 연결을 닫음" },
+            { "the host sent an unsafe save name", "방장이 안전하지 않은 저장 이름을 보냄" },
+            { "the save game did not load", "저장된 게임을 불러오지 못함" },
+            { "the game ended", "게임 종료" },
+            { "the host's save holds types that are not allowed", "방장의 저장 파일에 허용되지 않은 데이터가 있음" },
+            // a lost link (SteamNet)
+            { "left the Steam lobby", "스팀 방을 나감" },
+            // Resync(...)
+            { "resync", "/resync 명령" },
+            { "reconnect", "재접속" },
+            { "automatic, after a desync", "동기화 오류 후 자동" },
+        };
 
         public static GameMode Kind { get; private set; } = GameMode.One;
 
@@ -156,10 +229,10 @@ namespace TABMultiplayer.Net
 
         /// <summary>LAN discovery answer for this lobby (called on the responder thread; reads simple fields only).</summary>
         public static string LanAnswer() =>
-            "TABMP!|1|" + Clean(Slots[0].Name) + "|" + TcpPort + "|" + Slots.Count(s => s.Taken) + "|" + Slots.Count(s => s.Taken || s.Open)
+            "THGR!|1|" + Clean(Slots[0].Name) + "|" + TcpPort + "|" + Slots.Count(s => s.Taken) + "|" + Slots.Count(s => s.Taken || s.Open)
             + "|" + BuildInfo.Id + "|" + Current + "|" + Clean(SaveName) + "|" + (HasPassword ? 1 : 0)
             // Lobby browser (2026-12-04): mode, what is played, rules. Older versions read only the fields before.
-            + "|" + GameModeNames[(int)Kind] + "|" + (Mode == "save" ? SaveName ?? "" : "New map: " + MapSettings.Describe()).Replace("|", "/") + "|" + SteamNet.RulesText();
+            + "|" + GameModeNames[(int)Kind] + "|" + StartDescription().Replace("|", "/") + "|" + SteamNet.RulesText();
 
         private static string Clean(string s) => (s ?? "").Replace("|", "/").Replace(",", " ").Replace(";", " ").Trim();
 
@@ -204,7 +277,7 @@ namespace TABMultiplayer.Net
             catch (Exception ex)
             {
                 Log.Error("Session: could not listen on port " + port, ex);
-                Notify("Could not open port " + port + ": " + ex.Message);
+                Notify("포트 " + port + "을(를) 열 수 없습니다: " + ex.Message);
                 return false;
             }
             IsHost = true;
@@ -221,7 +294,7 @@ namespace TABMultiplayer.Net
             ChatLines.Clear();
             TcpListener listener = _listener; // this lobby's own: an old accept thread must never take the next lobby's connections
             new Thread(() => AcceptLoop(gen, listener)) { IsBackground = true, Name = "TABMultiplayer session accept" }.Start();
-            Notify("Hosting on port " + port + (bindAll ? " (LAN/IP)" : " (this PC only)") + ", mod build " + BuildInfo.Id);
+            Notify("포트 " + port + "에서 방을 열었습니다" + (bindAll ? " (LAN/IP)" : " (이 PC 전용)") + ", 모드 빌드 " + BuildInfo.Id);
             return true;
         }
 
@@ -272,11 +345,12 @@ namespace TABMultiplayer.Net
             string protocol = p.Length > 1 ? p[1] : "?", build = p.Length > 2 ? p[2] : "?", name = p.Length > 3 ? Clean(p[3]) : "?";
             string refuse = null;
             Slot slot = Slots.FirstOrDefault(s => s.Open && !s.Taken);
-            if (protocol != ProtocolVersion.ToString(CultureInfo.InvariantCulture)) refuse = "Different lobby protocol (" + protocol + ", the host has " + ProtocolVersion + ").";
-            else if (_passwordHash.Length > 0 && (p.Length < 5 || p[4] != _passwordHash)) refuse = "Wrong or missing password.";
-            else if (build != BuildInfo.Id) refuse = "Different build of TAB Multiplayer. Host: " + BuildInfo.Id + " (" + BuildInfo.BuiltUtc + " UTC), you: " + build + ". Install the same zip as the host.";
+            // Refusals are shown on the joining player's screen (S.REJECT). Clean() turns commas into spaces: none here.
+            if (protocol != ProtocolVersion.ToString(CultureInfo.InvariantCulture)) refuse = "방 프로토콜이 다릅니다 (내 버전 " + protocol + " / 방장 " + ProtocolVersion + ").";
+            else if (_passwordHash.Length > 0 && (p.Length < 5 || p[4] != _passwordHash)) refuse = "비밀번호가 틀렸거나 없습니다.";
+            else if (build != BuildInfo.Id) refuse = "They Hunger 빌드가 다릅니다. 방장: " + BuildInfo.Id + " (" + BuildInfo.BuiltUtc + " UTC) / 나: " + build + ". 방장과 같은 zip을 설치하세요.";
             else if ((p.Length > 5 ? p[5] : "orig") != Determinism.OwnPhysics.Tag)
-                refuse = "Different physics library (host: " + Determinism.OwnPhysics.Tag + ", you: " + (p.Length > 5 ? p[5] : "orig") + "). The mod could not load its own on one PC (Smart App Control?); see the log.";
+                refuse = "물리 라이브러리가 다릅니다 (방장: " + Determinism.OwnPhysics.Tag + " / 나: " + (p.Length > 5 ? p[5] : "orig") + "). 한쪽 PC에서 모드가 자체 라이브러리를 불러오지 못했습니다 (스마트 앱 컨트롤?). 로그를 확인하세요.";
             else if (Current == Phase.InGame && IsRejoin(name, out Slot back))
             {
                 // Reconnect: a player of this game whose link was lost comes back under the same name. The game is
@@ -285,13 +359,13 @@ namespace TABMultiplayer.Net
                 lock (LinksGate) Links[back.Player] = link;
                 Send(back.Player, "S.WELCOME|" + back.Player);
                 BroadcastLobby();
-                InGameNote(name + " is back: everyone reloads the game in " + RejoinReloadSec + " s so they can play again.");
+                InGameNote(name + " 님이 돌아왔습니다. " + RejoinReloadSec + "초 후 함께 플레이하도록 모두 게임을 다시 불러옵니다.");
                 Log.Info("Session: RECONNECT of player " + back.Player + " ('" + name + "') at tick " + Determinism.DeterministicClock.Ticks);
                 RejoinReload.Restart();
                 return;
             }
-            else if (Current != Phase.Lobby) refuse = "This game has already started.";
-            else if (slot == null) refuse = "The lobby is full.";
+            else if (Current != Phase.Lobby) refuse = "이미 시작된 게임입니다.";
+            else if (slot == null) refuse = "방이 가득 찼습니다.";
             if (refuse != null)
             {
                 Log.Info("Session: refused '" + name + "': " + refuse);
@@ -305,10 +379,10 @@ namespace TABMultiplayer.Net
             setPlayer(slot.Player);
             lock (LinksGate) Links[slot.Player] = link;
             Send(slot.Player, "S.WELCOME|" + slot.Player);
-            AddChat(name + " joined (player " + slot.Player + ")");
+            AddChat(name + " 님이 참가했습니다 (플레이어 " + slot.Player + ")");
             if (Mode == "save") ApplySaveSeats(); // resuming: their old settlement
             BroadcastLobby();
-            Notify(name + " joined as player " + slot.Player);
+            Notify(name + " 님이 플레이어 " + slot.Player + "(으)로 참가했습니다");
         }
 
         /// <summary>Host: open or close an empty slot (closed = nobody can join there).</summary>
@@ -323,7 +397,7 @@ namespace TABMultiplayer.Net
         }
 
         /// <summary>Host: remove a player from the lobby.</summary>
-        public static void Kick(int player, string reason = "The host removed you from the lobby.")
+        public static void Kick(int player, string reason = "방장이 당신을 방에서 내보냈습니다.")
         {
             if (!IsHost || player < 2) return;
             Send(player, "S.KICK|" + Clean(reason));
@@ -341,11 +415,15 @@ namespace TABMultiplayer.Net
             {
                 Kind = SaveInfo.Versus ? GameMode.Versus : GameMode.Coop; // the save decides the mode
                 if (SaveInfo.Resources > 0) ResourceFactor = SaveInfo.Resources; // and the resource multiplier it was played with
+                // and They Hunger's rules (older saves: the defaults they were played with)
+                FinalDay = Settlements.HungerRules.Clean(SaveInfo.FinalDay, Settlements.HungerRules.FinalDays, Settlements.HungerRules.DefaultFinalDay);
+                ToughPerDay = Settlements.HungerRules.Clean(SaveInfo.ToughPerDay, Settlements.HungerRules.ToughChoices, Settlements.HungerRules.DefaultTough);
+                WavePercent = Settlements.HungerRules.Clean(SaveInfo.WavePercent, Settlements.HungerRules.WaveChoices, Settlements.HungerRules.DefaultWaves);
             }
             ApplySaveSeats();
             foreach (Slot s in Slots) if (s.Player != 1) s.Ready = false; // settings changed: everyone confirms again
             BroadcastLobby();
-            Notify("Save game: " + SaveName + (SaveInfo != null ? " (" + GameModeNames[(int)Kind] + ", " + SaveInfo.Count + " settlements)" : ""));
+            Notify("저장된 게임: " + SaveName + (SaveInfo != null ? " (" + DisplayMode(Kind) + ", 정착지 " + SaveInfo.Count + "개)" : ""));
         }
 
         // ---------------- game options (host) ----------------
@@ -364,9 +442,14 @@ namespace TABMultiplayer.Net
         public static bool PerformanceMode { get; private set; }
 
         /// <summary>The running session game started on a new map (not a save).</summary>
-        public static bool GameIsNewMap => (_gameStartArg ?? "").StartsWith("NEW:", StringComparison.Ordinal);
+        public static bool GameIsNewMap => IsFreshStart(_gameStartArg);
 
-        public static string OptionsText() => (DebugLogs ? "1" : "0") + "," + ResourceFactor.ToString("0.##", CultureInfo.InvariantCulture) + "," + (PerformanceMode ? "1" : "0") + "," + (ExpertVeterancy ? "1" : "0");
+        /// <summary>A start that builds a fresh game on every PC (a new random map, "NEW:", or the fixed map, "MAP:"), not a save.</summary>
+        public static bool IsFreshStart(string start) =>
+            (start ?? "").StartsWith("NEW:", StringComparison.Ordinal) || (start ?? "").StartsWith(FixedMapGame.Prefix, StringComparison.Ordinal);
+
+        public static string OptionsText() => (DebugLogs ? "1" : "0") + "," + ResourceFactor.ToString("0.##", CultureInfo.InvariantCulture) + "," + (PerformanceMode ? "1" : "0") + "," + (ExpertVeterancy ? "1" : "0")
+            + "," + FinalDay.ToString(CultureInfo.InvariantCulture) + "," + ToughPerDay.ToString(CultureInfo.InvariantCulture) + "," + WavePercent.ToString(CultureInfo.InvariantCulture);
 
         public static void ApplyOptionsText(string text)
         {
@@ -375,6 +458,39 @@ namespace TABMultiplayer.Net
             if (f.Length > 1 && float.TryParse(f[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float r) && r > 0) ResourceFactor = r;
             PerformanceMode = f.Length > 2 && f[2] == "1";
             ExpertVeterancy = f.Length > 3 && f[3] == "1"; // older games and replays: 3 fields, no extras
+            // They Hunger's rules (fields 5-7); older games and replays: the defaults, which they were played with.
+            FinalDay = Field(f, 4, Settlements.HungerRules.DefaultFinalDay);
+            ToughPerDay = Field(f, 5, Settlements.HungerRules.DefaultTough);
+            WavePercent = Field(f, 6, Settlements.HungerRules.DefaultWaves);
+        }
+
+        private static int Field(string[] f, int i, int fallback) =>
+            f.Length > i && int.TryParse(f[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : fallback;
+
+        /// <summary>They Hunger rule (lobby, host): the day of the final wave (Settlements.HungerRules).</summary>
+        public static int FinalDay { get; private set; } = Settlements.HungerRules.DefaultFinalDay;
+
+        /// <summary>They Hunger rule (lobby, host): zombie toughness, percent per day.</summary>
+        public static int ToughPerDay { get; private set; } = Settlements.HungerRules.DefaultTough;
+
+        /// <summary>They Hunger rule (lobby, host): wave size, percent.</summary>
+        public static int WavePercent { get; private set; } = Settlements.HungerRules.DefaultWaves;
+
+        /// <summary>Host: They Hunger's rules for the next game (a save keeps its final day: the waves are in it).</summary>
+        public static void SetHungerRules(int finalDay, int tough, int waves)
+        {
+            if (!IsHost || Current >= Phase.Starting) return;
+            finalDay = Settlements.HungerRules.Clean(finalDay, Settlements.HungerRules.FinalDays, Settlements.HungerRules.DefaultFinalDay);
+            tough = Settlements.HungerRules.Clean(tough, Settlements.HungerRules.ToughChoices, Settlements.HungerRules.DefaultTough);
+            waves = Settlements.HungerRules.Clean(waves, Settlements.HungerRules.WaveChoices, Settlements.HungerRules.DefaultWaves);
+            if (finalDay == FinalDay && tough == ToughPerDay && waves == WavePercent) return;
+            FinalDay = finalDay;
+            ToughPerDay = tough;
+            WavePercent = waves;
+            if (Current != Phase.Lobby) return;
+            foreach (Slot s in Slots) if (s.Player != 1) s.Ready = false; // a game rule changed: everyone confirms again
+            BroadcastLobby();
+            Notify("규칙: " + Settlements.HungerRules.Summary(FinalDay, ToughPerDay, WavePercent));
         }
 
         /// <summary>Game rule (lobby, host): Expert Veterancy, 5 ranks with bonuses (the TABMultiplayer.Extras module).</summary>
@@ -387,7 +503,7 @@ namespace TABMultiplayer.Net
             ExpertVeterancy = on;
             foreach (Slot s in Slots) if (s.Player != 1) s.Ready = false; // a game rule changed: everyone confirms again
             BroadcastLobby();
-            Notify("Veterancy: " + (on ? "Expert (5 ranks)" : "Normal (the game's own)"));
+            Notify("베테랑: " + (on ? "전문가 (5단계)" : "보통 (게임 기본)"));
         }
 
         /// <summary>Host: the game options (host page, also while the lobby is open).</summary>
@@ -401,7 +517,7 @@ namespace TABMultiplayer.Net
             if (!IsHost || Current != Phase.Lobby) return;
             foreach (Slot s in Slots) if (s.Player != 1) s.Ready = false; // settings changed: everyone confirms again
             BroadcastLobby();
-            Notify("Resources " + Settlements.ResourceBoost.Label(ResourceFactor) + ", debug logs " + (DebugLogs ? "on" : "off") + ", far zombies " + (PerformanceMode ? "every 2nd tick" : "every tick"));
+            Notify("자원 " + Settlements.ResourceBoost.Label(ResourceFactor) + ", 디버그 로그 " + (DebugLogs ? "켜짐" : "꺼짐") + ", 먼 좀비 " + (PerformanceMode ? "2틱마다" : "매 틱"));
         }
 
         /// <summary>The chosen save of a settlement game (mode, settlements, who played which), or null.</summary>
@@ -443,6 +559,25 @@ namespace TABMultiplayer.Net
             catch (Exception ex) { Log.Error("Session: could not copy the save into the multiplayer folder", ex); }
         }
 
+        /// <summary>
+        /// Host: start on They Hunger's fixed map (the default, user 2026-12-10: no map settings). Every player gets a
+        /// settlement of their own.
+        /// </summary>
+        public static void SetFixedMap()
+        {
+            if (!IsHost) return;
+            Mode = "map";
+            SaveInfo = null;
+            Kind = GameMode.Coop;
+            foreach (Slot s in Slots) if (s.Player != 1) s.Ready = false; // settings changed: everyone confirms again
+            BroadcastLobby();
+            Notify("맵: " + FixedMapGame.Title + ", " + FixedMapGame.Describe());
+        }
+
+        /// <summary>Text for lobby lists: the save, the fixed map or the new map's settings.</summary>
+        public static string StartDescription() =>
+            Mode == "save" ? SaveName ?? "" : Mode == "map" ? FixedMapGame.Title + " 맵" : "새 맵: " + MapSettings.Describe();
+
         /// <summary>Host: start on a new random map with these settings instead of a save game.</summary>
         public static void SetNewMap(NewMapGame.Settings settings)
         {
@@ -452,17 +587,17 @@ namespace TABMultiplayer.Net
             SaveInfo = null;
             foreach (Slot s in Slots) if (s.Player != 1) s.Ready = false; // settings changed: everyone confirms again
             BroadcastLobby();
-            Notify("New map: " + settings.Describe());
+            Notify("새 맵: " + settings.Describe());
         }
 
         /// <summary>Host: why the game can't start yet (null = it can).</summary>
         public static string CannotStartReason()
         {
-            if (!IsHost || Current != Phase.Lobby) return "Only the host can start, from the lobby.";
-            if (Mode == "save" && string.IsNullOrEmpty(SaveName)) return "Choose a save game.";
-            if (Mode == "save" && !File.Exists(Path.Combine(MultiplayerFolder(), SaveName + ".zxsav"))) return "Save game '" + SaveName + "' not found.";
+            if (!IsHost || Current != Phase.Lobby) return "방장만 방에서 게임을 시작할 수 있습니다.";
+            if (Mode == "save" && string.IsNullOrEmpty(SaveName)) return "저장된 게임을 고르세요.";
+            if (Mode == "save" && !File.Exists(Path.Combine(MultiplayerFolder(), SaveName + ".zxsav"))) return "저장된 게임 '" + SaveName + "'을(를) 찾을 수 없습니다.";
             Slot notReady = Slots.FirstOrDefault(s => s.Taken && !s.Ready);
-            if (notReady != null) return notReady.Name + " is not ready.";
+            if (notReady != null) return notReady.Name + " 님이 준비되지 않았습니다.";
             return null;
         }
 
@@ -475,6 +610,15 @@ namespace TABMultiplayer.Net
             Current = Phase.Starting;
             List<int> players = Slots.Where(s => s.Taken).Select(s => s.Player).ToList();
             string settlements = SettlementSpec(players);
+            if (Mode == "map")
+            {
+                // Nothing to send but a seed and a name: every player has the same map in the same build.
+                string start = FixedMapGame.Prefix + FixedMapGame.ForStart().Serialize();
+                int mapGameId = (Environment.TickCount & 0x7fffffff) | 1;
+                foreach (int player in players.Where(n => n != 1)) Send(player, "S.START|" + mapGameId + "|" + start + "|" + string.Join(",", players) + "|" + settlements + "|" + OptionsText());
+                BeginGame(mapGameId, start, players, settlements);
+                return true;
+            }
             if (Mode == "newmap")
             {
                 // Nothing to send but the settings: every player builds the same map from the same seed.
@@ -500,7 +644,7 @@ namespace TABMultiplayer.Net
                 if (ext == Settlements.Settlements.SidecarExtension && !File.Exists(path)) continue; // only saves of settlement games have one
                 if (!File.Exists(path))
                 {
-                    Notify("Save file " + path + " not found.");
+                    Notify("저장 파일 " + path + "을(를) 찾을 수 없습니다.");
                     return false;
                 }
                 files.Add((ext, File.ReadAllBytes(path)));
@@ -553,7 +697,7 @@ namespace TABMultiplayer.Net
             _replayStarting = true;
             try { BeginGame((Environment.TickCount & 0x7fffffff) | 1, start, players, settlements); }
             finally { _replayStarting = false; }
-            Notify("Replay starts");
+            Notify("리플레이를 시작합니다");
         }
 
         /// <summary>A resync is reloading the game (tests: the recording of the old game ended, the game goes on).</summary>
@@ -561,6 +705,9 @@ namespace TABMultiplayer.Net
 
         /// <summary>Shown once the reloaded game is on screen.</summary>
         private static string _afterLoadNote;
+
+        /// <summary>The same note in English for the log (test-programme.ps1 looks for "Session: Reloaded from the host's game").</summary>
+        private static string _afterLoadLog;
 
         /// <summary>
         /// The safety net after a desync (to-do, phase A): the host saves the game as it is on the host's PC, sends the save
@@ -572,16 +719,16 @@ namespace TABMultiplayer.Net
         {
             List<int> missing;
             lock (LinksGate) missing = _gamePlayers.Where(n => n != 1 && !Links.ContainsKey(n)).ToList();
-            string why = !IsHost ? "Only the host can reload the game for everyone."
-                : Current != Phase.InGame || !Lockstep.Active ? "There is no session game running."
-                : missing.Count > 0 ? "Player " + string.Join(", ", missing) + " is not connected; a reload needs everyone of this game (they can join again first)."
-                : string.IsNullOrEmpty(ZXGameState.get_Current()?.Name) ? "This game has no name to save under."
+            string why = !IsHost ? "방장만 모두의 게임을 다시 불러올 수 있습니다."
+                : Current != Phase.InGame || !Lockstep.Active ? "진행 중인 멀티플레이 게임이 없습니다."
+                : missing.Count > 0 ? "플레이어 " + string.Join(", ", missing) + " 연결이 끊겨 있습니다. 다시 불러오려면 이 게임의 모든 플레이어가 있어야 합니다 (먼저 다시 참가할 수 있습니다)."
+                : string.IsNullOrEmpty(ZXGameState.get_Current()?.Name) ? "이 게임에는 저장할 이름이 없습니다."
                 : null;
             if (why != null) { InGameNote(why); return; }
             string name = ZXGameState.get_Current().Name;
             long tick = Determinism.DeterministicClock.Ticks;
             Log.Info("Session: RESYNC (" + reason + ") by the host at tick " + tick + " (desyncs so far: " + Lockstep.Desyncs + "); saving as '" + name + "'");
-            SystemChat("The host reloads the game for everyone (" + reason + " at tick " + tick + ").");
+            SystemChat("방장이 모두의 게임을 다시 불러옵니다 (" + DisplayReason(reason) + ", 틱 " + tick + ").");
             Resyncing = true;
             DXGame.Current.InvokeOnFinishFrame(() =>
             {
@@ -599,14 +746,15 @@ namespace TABMultiplayer.Net
                     _staleDropped = 0;
                     Mode = "save";
                     SaveName = name;
-                    _afterLoadNote = "Reloaded from the host's game (" + reason + " at tick " + tick + ").";
-                    if (!SendSaveAndStart(players, _gameSettlements)) { Resyncing = false; InGameNote("Resync failed: the save was not found."); }
+                    _afterLoadNote = "방장의 게임에서 다시 불러왔습니다 (" + DisplayReason(reason) + ", 틱 " + tick + ").";
+                    _afterLoadLog = "Reloaded from the host's game (" + reason + " at tick " + tick + ")."; // the tests read this line
+                    if (!SendSaveAndStart(players, _gameSettlements)) { Resyncing = false; InGameNote("재동기화 실패: 저장 파일을 찾지 못했습니다."); }
                 }
                 catch (Exception ex)
                 {
                     Resyncing = false; // else every later automatic reload of this game was skipped
                     Log.Error("Session: resync failed", ex);
-                    InGameNote("Resync failed: " + ex.Message);
+                    InGameNote("재동기화 실패: " + ex.Message);
                 }
             });
         }
@@ -634,8 +782,8 @@ namespace TABMultiplayer.Net
         /// <summary>Host: a player's link was lost during the game. They may come back (reconnect).</summary>
         private static void OnGamePlayerLost(int player)
         {
-            string name = player >= 1 && player <= MaxPlayers ? Slots[player - 1].Name : "player " + player;
-            InGameNote(name + " lost the connection. Their colony stays and defends itself. They can join again (Steam: Join game; LAN/IP: join the host as before); the game then reloads with them.");
+            string name = player >= 1 && player <= MaxPlayers ? Slots[player - 1].Name : "플레이어 " + player;
+            InGameNote(name + " 님의 연결이 끊겼습니다. 그 정착지는 남아서 스스로 방어합니다. 다시 참가할 수 있습니다 (스팀: 게임 참가 / LAN/IP: 전처럼 방장에게 참가). 그러면 게임을 함께 다시 불러옵니다.");
             SteamNet.OpenForRejoin();
         }
 
@@ -665,11 +813,11 @@ namespace TABMultiplayer.Net
         /// <summary>Lockstep found a desync (main thread): say it on screen, not only in the log.</summary>
         public static void ShowDesync(long tick, int player)
         {
-            string who = player == 1 ? "the host" : (player >= 1 && player <= MaxPlayers && Slots[player - 1].Name.Length > 0 ? Slots[player - 1].Name : "player " + player);
+            string who = PlayerName(player);
             bool auto = AutoResyncAllowed();
-            string text = "OUT OF SYNC with " + who + " at tick " + tick + " (a bug; the logs are kept). "
-                          + (auto ? "The game reloads from the host's game in a few seconds."
-                              : IsHost ? "Type /resync in the chat to reload everyone from your game." : "The host can type /resync to reload everyone from the host's game.");
+            string text = "동기화 오류 - " + who + " (틱 " + tick + ", 버그입니다. 로그는 보관됩니다). "
+                          + (auto ? "몇 초 후 방장의 게임에서 다시 불러옵니다."
+                              : IsHost ? "채팅에 /resync를 입력하면 모두가 내 게임에서 다시 불러옵니다." : "방장이 /resync를 입력하면 모두가 방장의 게임에서 다시 불러옵니다.");
             if (auto && IsHost) AutoResync.Restart();
             if (!auto && IsHost) Log.Info("Session: no automatic resync: already " + AutoResyncTimes.Count + " in the last 10 minutes (at most " + MaxAutoResyncs + ")");
             AddChat(text);
@@ -678,13 +826,13 @@ namespace TABMultiplayer.Net
         }
 
         private static string PlayerName(int player) =>
-            player == 1 ? "the host" : (player >= 1 && player <= MaxPlayers && Slots[player - 1].Name.Length > 0 ? Slots[player - 1].Name : "player " + player);
+            player == 1 ? "방장" : (player >= 1 && player <= MaxPlayers && Slots[player - 1].Name.Length > 0 ? Slots[player - 1].Name : "플레이어 " + player);
 
         /// <summary>Lockstep found a desync and LiveFix corrects it while the game runs (main thread): loud, as a desync is.</summary>
         public static void ShowLiveFix(long tick, int player)
         {
-            string text = "OUT OF SYNC with " + PlayerName(player) + " at tick " + tick + " (a bug; the logs are kept). "
-                          + (IsHost ? "Correcting it while the game runs..." : "The host corrects it: live if it can, else by reloading the game.");
+            string text = "동기화 오류 - " + PlayerName(player) + " (틱 " + tick + ", 버그입니다. 로그는 보관됩니다). "
+                          + (IsHost ? "게임을 멈추지 않고 바로잡는 중..." : "방장이 바로잡습니다. 가능하면 게임 중에, 안 되면 게임을 다시 불러와서.");
             AddChat(text);
             Notify();
             try { ZXSystem_GameLevel.get_Current()?.ShowMessage(text, Color.OrangeRed, 8000); } catch { }
@@ -693,7 +841,7 @@ namespace TABMultiplayer.Net
         /// <summary>LiveFix: a correction held (host, main thread).</summary>
         public static void LiveFixNote(int player, bool good, string what)
         {
-            string text = (good ? "Back in sync with " : "") + PlayerName(player) + ": " + what + ".";
+            string text = (good ? "동기화 복구 - " : "") + PlayerName(player) + ": " + what + ".";
             AddChat(text);
             Notify();
             try { ZXSystem_GameLevel.get_Current()?.ShowMessage(text, good ? Color.LightGreen : Color.Gold, 6000); } catch { }
@@ -707,8 +855,8 @@ namespace TABMultiplayer.Net
         {
             if (!IsHost) return;
             bool auto = AutoResyncAllowed();
-            string text = "The live correction of the desync with " + PlayerName(player) + " (tick " + tick + ") did not work: " + why + ". "
-                          + (auto ? "The game reloads from the host's game in a few seconds." : "Type /resync in the chat to reload everyone from your game.");
+            string text = "동기화 오류를 게임 중에 바로잡지 못했습니다 - " + PlayerName(player) + " (틱 " + tick + "): " + why + ". "
+                          + (auto ? "몇 초 후 방장의 게임에서 다시 불러옵니다." : "채팅에 /resync를 입력하면 모두가 내 게임에서 다시 불러옵니다.");
             if (auto) AutoResync.Restart();
             AddChat(text);
             Notify();
@@ -749,9 +897,10 @@ namespace TABMultiplayer.Net
             Resync("automatic, after a desync");
         }
 
-        private static void InGameNote(string text)
+        /// <param name="log">The log line, when it must stay as it was (tests read it); else the shown text.</param>
+        private static void InGameNote(string text, string log = null)
         {
-            Log.Info("Session: " + text);
+            Log.Info("Session: " + (log ?? text));
             AddChat(text);
             Notify();
             try { ZXSystem_GameLevel.get_Current()?.ShowMessage(text, Color.Gold, 8000); } catch { }
@@ -763,6 +912,8 @@ namespace TABMultiplayer.Net
         /// </summary>
         private static string SettlementSpec(List<int> players)
         {
+            if (Mode == "map") // They Hunger: every player defends a stronghold of their own
+                return players.Count > 1 ? "coop:" + string.Join(",", Enumerable.Range(1, players.Count)) : "";
             if (!SettlementsOn) return "";
             if (Mode == "save" && SaveInfo != null)
             {
@@ -794,7 +945,7 @@ namespace TABMultiplayer.Net
             LocalPlayer = 0;
             Current = Phase.Connecting;
             ChatLines.Clear();
-            Notify("Connecting to " + description + "...");
+            Notify(description + "에 연결 중...");
             return gen;
         }
 
@@ -826,7 +977,7 @@ namespace TABMultiplayer.Net
                     if (!ar.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(10)) || !client.Connected)
                     {
                         try { client.Close(); } catch { }
-                        JoinFailed(gen, "Could not connect to " + address + ":" + port + " (no answer within 10 s).");
+                        JoinFailed(gen, address + ":" + port + "에 연결할 수 없습니다 (10초 동안 응답 없음).");
                         return;
                     }
                     client.EndConnect(ar);
@@ -835,7 +986,7 @@ namespace TABMultiplayer.Net
                 }
                 catch (Exception ex)
                 {
-                    JoinFailed(gen, "Could not connect to " + address + ":" + port + ": " + ex.Message);
+                    JoinFailed(gen, address + ":" + port + "에 연결할 수 없습니다: " + ex.Message);
                 }
             }) { IsBackground = true, Name = "TABMultiplayer session connect" }.Start();
         }
@@ -850,11 +1001,11 @@ namespace TABMultiplayer.Net
         public static void SetGameMode(GameMode mode)
         {
             if (!IsHost || Current != Phase.Lobby || mode == Kind) return;
-            if (Mode == "save" && SaveInfo != null) { Notify("This save is a " + GameModeNames[(int)Kind] + " game; its mode stays."); return; }
+            if (Mode == "save" && SaveInfo != null) { Notify("이 저장된 게임은 " + DisplayMode(Kind) + " 게임이라 모드를 바꿀 수 없습니다."); return; }
             Kind = mode;
             foreach (Slot s in Slots) if (s.Player != 1) s.Ready = false;
             BroadcastLobby();
-            Notify("Game: " + GameModeNames[(int)mode]);
+            Notify("게임 모드: " + DisplayMode(mode));
         }
 
         /// <summary>Host's starting mode: ini AutoSessionMode (tests), the old test switch Settlements = co-op, else one settlement.</summary>
@@ -924,10 +1075,11 @@ namespace TABMultiplayer.Net
             RejoinReload.Reset();
             Resyncing = false;
             _afterLoadNote = null;
+            _afterLoadLog = null;
             Replay.EndRecording();
             GameZip.Finish("left: " + reason);
             Replay.Stop();
-            if (wasActive) Notify("Left the lobby (" + reason + ")");
+            if (wasActive) Notify("방을 나왔습니다 (" + DisplayReason(reason) + ")");
             RefreshMenuSaves();
         }
 
@@ -1047,7 +1199,7 @@ namespace TABMultiplayer.Net
             if (text.Trim().Equals("/resync", StringComparison.OrdinalIgnoreCase))
             {
                 if (player == 1) Resync();
-                else Send(player, "S.CHAT|0|Only the host can type /resync (it reloads the game for everyone).");
+                else Send(player, "S.CHAT|0|/resync는 방장만 입력할 수 있습니다 (모두의 게임을 다시 불러옵니다).");
                 return;
             }
             // Team channel (phase E): "/t text" in a versus game goes to the own settlement's players only.
@@ -1056,7 +1208,7 @@ namespace TABMultiplayer.Net
                 string msg = text.Substring(3).Trim();
                 if (msg.Length == 0) return;
                 int team = Settlements.Settlements.SettlementOfPlayer(player);
-                string teamLine = "[team] " + Slots[player - 1].Name + ": " + msg;
+                string teamLine = "[팀] " + Slots[player - 1].Name + ": " + msg;
                 foreach (Slot s in Slots)
                 {
                     if (!s.Taken || Settlements.Settlements.SettlementOfPlayer(s.Player) != team) continue;
@@ -1180,20 +1332,20 @@ namespace TABMultiplayer.Net
         /// </summary>
         public static void StartWithCountdown()
         {
-            if (Countdown.IsRunning) { CancelCountdown("the host cancelled"); return; }
+            if (Countdown.IsRunning) { CancelCountdown("방장이 취소함"); return; }
             string why = CannotStartReason();
             if (why != null) { Notify(why); return; }
             Countdown.Restart();
             _countdownShown = 0;
-            SystemChat("Starting in " + CountdownSec + "…");
-            Notify("Starting in " + CountdownSec + " s (press Start again to cancel)");
+            SystemChat(CountdownSec + "초 후 시작…");
+            Notify(CountdownSec + "초 후 시작합니다 (취소하려면 시작을 다시 누르세요)");
         }
 
         private static void CancelCountdown(string reason)
         {
             Countdown.Reset();
-            SystemChat("Start cancelled: " + reason + ".");
-            Notify("Start cancelled: " + reason);
+            SystemChat("시작 취소: " + reason + ".");
+            Notify("시작 취소: " + reason);
         }
 
         private static void CountdownFrame()
@@ -1228,12 +1380,12 @@ namespace TABMultiplayer.Net
             try { link?.Close(); } catch { }
             Slot s = Slots[player - 1];
             if (!s.Taken) return;
-            AddChat(s.Name + " left (" + reason + ")");
+            AddChat(s.Name + " 님이 나갔습니다 (" + DisplayReason(reason) + ")");
             s.Taken = false;
             s.Ready = false;
             s.Name = "";
             BroadcastLobby();
-            Notify("Player " + player + " left the lobby (" + reason + ")");
+            Notify("플레이어 " + player + " 님이 방을 나갔습니다 (" + DisplayReason(reason) + ")");
         }
 
         /// <summary>Network thread: hand the action to the main thread, unless it belongs to an older lobby.</summary>
@@ -1306,7 +1458,7 @@ namespace TABMultiplayer.Net
                 else if (Current != Phase.Idle && Current != Phase.InGame)
                 {
                     Leave("the host closed the connection");
-                    Notify("The connection to the host was closed.");
+                    Notify("방장과의 연결이 닫혔습니다.");
                 }
             });
         }
@@ -1386,15 +1538,15 @@ namespace TABMultiplayer.Net
                 case "S.WELCOME":
                     LocalPlayer = ParseInt(p[1], 0);
                     Current = Phase.Lobby;
-                    Notify("Joined the lobby as player " + LocalPlayer);
+                    Notify("플레이어 " + LocalPlayer + "(으)로 방에 참가했습니다");
                     break;
                 case "S.REJECT":
                     Leave("refused");
-                    Notify("The host refused: " + (p.Length > 1 ? p[1] : "?"));
+                    Notify("방장이 거부했습니다: " + (p.Length > 1 ? p[1] : "?"));
                     break;
                 case "S.KICK":
                     Leave("kicked");
-                    Notify(p.Length > 1 ? p[1] : "The host removed you from the lobby.");
+                    Notify(p.Length > 1 ? p[1] : "방장이 당신을 방에서 내보냈습니다.");
                     break;
                 case "S.LOBBY": // S.LOBBY|mode;save|slot1..4
                 {
@@ -1421,11 +1573,11 @@ namespace TABMultiplayer.Net
                 // S.GAMEON (client -> host: after this, its game messages belong to the reloaded game) is handled in Received.
                 case "S.START": // S.START|gameId|save|players
                 {
-                    if (!IsHost && !p[2].StartsWith("NEW:", StringComparison.Ordinal) && !IsSafeSaveName(p[2]))
+                    if (!IsHost && !IsFreshStart(p[2]) && !IsSafeSaveName(p[2]))
                     {
                         Log.Error("Session: REFUSED the host's game start: the save name '" + Head(p[2]) + "' is not a plain file name");
                         Leave("the host sent an unsafe save name");
-                        Notify("The host's save name is not a plain file name: the game was refused for safety.");
+                        Notify("방장의 저장 이름이 일반 파일 이름이 아닙니다. 안전을 위해 게임을 거부했습니다.");
                         break;
                     }
                     var players = p[3].Split(',').Select(s => ParseInt(s, 0)).Where(n => n > 0).ToList();
@@ -1443,7 +1595,8 @@ namespace TABMultiplayer.Net
                             Lockstep.Detach();
                             while (GameBuffer.TryDequeue(out _)) { }
                         }
-                        _afterLoadNote = "Reloaded from the host's game (resync).";
+                        _afterLoadNote = "방장의 게임에서 다시 불러왔습니다 (재동기화).";
+                        _afterLoadLog = "Reloaded from the host's game (resync).";
                     }
                     if (!IsHost) Send(1, "S.GAMEON|" + p[1]); // the host takes our game messages from here on
                     BeginGame(ParseInt(p[1], 1), p[2], players, p.Length > 4 ? p[4] : "");
@@ -1520,7 +1673,8 @@ namespace TABMultiplayer.Net
             _gameStart = DateTime.Now;
             _gamePlayers = players;
             NewMapGame.Settings map = save.StartsWith("NEW:") ? NewMapGame.Settings.Parse(save.Substring(4)) : null;
-            SaveName = map != null ? map.Name : save;
+            FixedMapGame.Settings fixedMap = save.StartsWith(FixedMapGame.Prefix, StringComparison.Ordinal) ? FixedMapGame.Settings.Parse(save.Substring(FixedMapGame.Prefix.Length)) : null;
+            SaveName = map != null ? map.Name : fixedMap != null ? fixedMap.Name : save;
             GameZip.Begin(gameId, _gameStart, SaveName);
             if (IsHost && !Replay.Playing && !_replayStarting) LiveLog.Begin(gameId, _gameStart, Slots[0].Name); // Replay.Playing is set after BeginReplay
             LeftGame = false;
@@ -1529,13 +1683,19 @@ namespace TABMultiplayer.Net
             _unpausePending = true;
             SinceStart.Restart();
             if (IsHost) SteamNet.CloseForJoining();
+            if (fixedMap != null)
+            {
+                Notify("게임 " + gameId + " 시작: 플레이어 " + string.Join(",", players) + ", " + FixedMapGame.Title + " 맵 ('" + fixedMap.Name + "')");
+                DXGame.Current.InvokeOnStartFrame(() => FixedMapGame.Start(fixedMap));
+                return;
+            }
             if (map != null)
             {
-                Notify("Game " + gameId + " starts with players " + string.Join(",", players) + " on a new map: " + map.Describe() + " ('" + map.Name + "')");
+                Notify("게임 " + gameId + " 시작: 플레이어 " + string.Join(",", players) + ", 새 맵: " + map.Describe() + " ('" + map.Name + "')");
                 DXGame.Current.InvokeOnStartFrame(() => NewMapGame.Start(map));
                 return;
             }
-            Notify("Game " + gameId + " starts with players " + string.Join(",", players) + ", loading '" + save + "'");
+            Notify("게임 " + gameId + " 시작: 플레이어 " + string.Join(",", players) + ", '" + save + "' 불러오는 중");
             DXGame.Current.InvokeOnStartFrame(() => ZXGame.get_Current().LoadGameSaved(save));
         }
 
@@ -1612,8 +1772,8 @@ namespace TABMultiplayer.Net
                 _unpausePending = false;
                 bool blocked = SaveFilter.Blocked > _blockedAtStart;
                 Leave(blocked ? "the host's save holds types that are not allowed" : "the save game did not load");
-                Notify(blocked ? "The host's save '" + save + "' holds data this mod does not allow (a possibly unsafe save): it was not loaded."
-                               : "The save game '" + save + "' could not be loaded (perhaps it is from an older game version). Choose another one.");
+                Notify(blocked ? "방장의 저장 파일 '" + save + "'에 이 모드가 허용하지 않는 데이터가 있습니다 (안전하지 않을 수 있는 저장 파일). 불러오지 않았습니다."
+                               : "저장된 게임 '" + save + "'을(를) 불러올 수 없습니다 (이전 게임 버전의 저장 파일일 수 있습니다). 다른 저장 파일을 고르세요.");
                 return;
             }
             if (Current == Phase.InGame && OnMenu.Elapsed.TotalSeconds > 1)
@@ -1658,7 +1818,7 @@ namespace TABMultiplayer.Net
                     Log.Error("Session: the host's save '" + save + "' held " + (SaveFilter.Blocked - _blockedAtStart) + " type(s) that are not allowed: leaving the game");
                     Lockstep.Stop();
                     Leave("the host's save holds types that are not allowed");
-                    Notify("The host's save '" + save + "' holds data this mod does not allow (a possibly unsafe save): you left the game.");
+                    Notify("방장의 저장 파일 '" + save + "'에 이 모드가 허용하지 않는 데이터가 있습니다 (안전하지 않을 수 있는 저장 파일). 게임에서 나왔습니다.");
                     game.InvokeOnStartFrame(() => ZXGame.get_Current().ShowStartScreen(null, showLoadScreen: true));
                     return;
                 }
@@ -1668,7 +1828,7 @@ namespace TABMultiplayer.Net
                     game.Paused = false;
                     Log.Info("Session: game loaded, unpaused");
                     UI.LocalControlGroups.AfterLoad(reload: _afterLoadNote != null);
-                    if (_afterLoadNote != null) { InGameNote(_afterLoadNote); _afterLoadNote = null; }
+                    if (_afterLoadNote != null) { InGameNote(_afterLoadNote, _afterLoadLog); _afterLoadNote = null; _afterLoadLog = null; }
                     Resyncing = false;
                 }
             }

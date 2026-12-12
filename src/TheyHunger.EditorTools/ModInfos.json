@@ -1,0 +1,8 @@
+{
+  "Id": "theyhunger-editor",
+  "Name": "They Hunger Editor Tools",
+  "Version": "0.1.0",
+  "Description": "Editor-only helper for They Hunger: File > New makes 512x512 maps, and maps can be merged. Does nothing outside the level editor.",
+  "RequiredModLoaderVersion": "1.1.9",
+  "ShowInCustomLevels": false
+}

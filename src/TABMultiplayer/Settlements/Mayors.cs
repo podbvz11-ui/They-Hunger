@@ -137,7 +137,7 @@ namespace TABMultiplayer.Settlements
             string name = Name(choice.Ids[candidate]);
             Log.Info("Mayors: player " + player + " voted for " + name + " (" + choice.Votes.Count + "/" + members.Count + ")");
             if (members.Count > 1 && members.Contains(Net.Lockstep.LocalPlayer))
-                Show(PlayerName(player) + " voted for " + name + " (" + choice.Votes.Count + "/" + members.Count + ")", Color.YellowGreen);
+                Show(PlayerName(player) + "님이 " + name + "에게 투표했습니다 (" + choice.Votes.Count + "/" + members.Count + ")", Color.YellowGreen);
             if (choice.Votes.Count >= members.Count) Decide(choice, "everyone voted");
         }
 
@@ -163,8 +163,8 @@ namespace TABMultiplayer.Settlements
                 Log.Info("Mayors: " + Who(choice.Group) + " has mayor " + chosen.ID + " (level " + choice.Level + ", " + why + ", votes "
                          + count[0] + ":" + count[1] + ") at tick " + DeterministicClock.Ticks);
                 bool ours = Members(choice.Group).Contains(Net.Lockstep.LocalPlayer);
-                string text = ours ? "New mayor: " + chosen.Name + ". " + chosen.Features
-                                   : Who(choice.Group) + " has a new mayor: " + chosen.Name;
+                string text = ours ? "새 시장: " + chosen.Name + ". " + chosen.Features
+                                   : WhoDisplay(choice.Group) + "의 새 시장: " + chosen.Name;
                 Ui.Enqueue(() =>
                 {
                     if (ours && _window != null && _windowLevel == choice.Level) { try { _window.Hide(null); } catch { } _window = null; }
@@ -184,7 +184,7 @@ namespace TABMultiplayer.Settlements
             try
             {
                 int voters = Members(choice.Group).Count;
-                var w = new ZXWindow(ZXGame.W("ChooseYourMayorTitle") + (voters > 1 ? " (vote: " + voters + " players)" : ""), ZXWindow.TWindowType.MessageBox);
+                var w = new ZXWindow(ZXGame.W("ChooseYourMayorTitle") + (voters > 1 ? " (투표: 플레이어 " + voters + "명)" : ""), ZXWindow.TWindowType.MessageBox);
                 float x = DXScene.Unit * 30f;
                 foreach (string id in choice.Ids)
                 {
@@ -217,7 +217,7 @@ namespace TABMultiplayer.Settlements
             try { _window?.Hide(null); } catch { }
             _window = null;
             Net.Lockstep.SubmitLocal(new InputCapture.InputEvent { Kind = InputCapture.Kind.MayorVote, Slot = choice.Level, CommandId = candidate });
-            if (Members(choice.Group).Count > 1) Show("You voted for " + Name(choice.Ids[candidate]) + ". Waiting for the other players.", Color.YellowGreen);
+            if (Members(choice.Group).Count > 1) Show(Name(choice.Ids[candidate]) + "에게 투표했습니다. 다른 플레이어들을 기다리는 중입니다.", Color.YellowGreen);
         }
 
         /// <summary>Test (TestMayorAutoVote): vote at once, odd players for the first candidate, even players for the second.</summary>
@@ -232,12 +232,14 @@ namespace TABMultiplayer.Settlements
 
         private static string Name(string id) => ZXMayor.All.TryGetValue(id, out ZXMayor m) ? m.Name : id;
 
-        private static string Who(int group) => group == 0 ? "the colony" : "settlement " + group;
+        private static string Who(int group) => group == 0 ? "the colony" : "settlement " + group; // log
+
+        private static string WhoDisplay(int group) => group == 0 ? "정착지" : group + "번 정착지";
 
         private static string PlayerName(int player)
         {
             Net.Session.Slot slot = Net.Session.Slots.FirstOrDefault(s => s.Player == player);
-            return slot != null && slot.Name.Length > 0 ? slot.Name : "Player " + player;
+            return slot != null && slot.Name.Length > 0 ? slot.Name : "플레이어 " + player;
         }
 
         private static void Show(string text, Color color)

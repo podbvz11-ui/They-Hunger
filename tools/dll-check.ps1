@@ -18,7 +18,7 @@ function Test-ModDllLoads([string]$Path) {
 
 # Throws with a clear message when the deployed mod DLL would not load.
 function Assert-ModDllLoads([string]$GameDir) {
-    $dll = Join-Path $GameDir "Mods\TABMultiplayer\TABMultiplayer.dll"
+    $dll = Join-Path $GameDir "Mods\TheyHunger\TheyHunger.dll"
     $why = Test-ModDllLoads $dll
     if ($why) { throw "The mod DLL would not load ($why). Smart App Control? Run tools\deploy.ps1: it rebuilds until Windows accepts the DLL." }
 }

@@ -119,6 +119,7 @@ namespace TABMultiplayer.Settlements
                 DXHelper_Task.ExecuteWithDelay(2000, () => ZXSystem_GameLevel.get_Current().EndGame(won: true));
             }
             TestSpawn.OnTickEnd(tick);
+            Founding.OnTickEnd(tick);
             int xpAt = Determinism.DeterminismTest.CurrentConfig?.TestExperienceAtTick ?? 0;
             if (xpAt > 0 && tick == xpAt)
             {
@@ -287,8 +288,10 @@ namespace TABMultiplayer.Settlements
                 try
                 {
                     HashSet<int> standing = Standing();
-                    List<int> newlyFallen = Enumerable.Range(1, Settlements.Count).Where(s => !standing.Contains(s) && !Fallen.Contains(s)).ToList();
-                    if (standing.Count == 0) { Log.Info("Settlements: no settlement is left; the game is lost"); return true; }
+                    // They Hunger: a settlement whose start unit still walks to its stronghold has not fallen.
+                    var waiting = new HashSet<int>(Enumerable.Range(1, Settlements.Count).Where(Founding.Waiting));
+                    List<int> newlyFallen = Enumerable.Range(1, Settlements.Count).Where(s => !standing.Contains(s) && !waiting.Contains(s) && !Fallen.Contains(s)).ToList();
+                    if (standing.Count == 0 && waiting.Count == 0) { Log.Info("Settlements: no settlement is left; the game is lost"); return true; }
                     if (newlyFallen.Count == 0)
                     {
                         // Every settlement still stands: a loss for another reason (a level event); the game's own rule.
@@ -303,8 +306,8 @@ namespace TABMultiplayer.Settlements
                         Log.Info("Settlements: settlement " + s + Members(s) + " has fallen at tick " + Determinism.DeterministicClock.Ticks
                                  + "; standing: " + string.Join(",", standing.OrderBy(x => x)));
                         string text = s == own
-                            ? "Your settlement has fallen. You can watch the others play on: the whole map is visible now."
-                            : "Settlement " + s + Members(s) + " has fallen.";
+                            ? "내 정착지가 함락되었습니다. 다른 플레이어들의 게임을 계속 지켜볼 수 있습니다: 이제 맵 전체가 보입니다."
+                            : s + "번 정착지" + Members(s) + "가 함락되었습니다.";
                         try { ZXSystem_GameLevel.get_Current()?.ShowMessage(text, Color.OrangeRed, 12000); }
                         catch (Exception ex) { Log.Error("Settlements: could not show the fall message", ex); }
                     }
@@ -315,7 +318,7 @@ namespace TABMultiplayer.Settlements
                         int winner = standing.First();
                         _versusOver = true;
                         Log.Info("Settlements: settlement " + winner + Members(winner) + " wins the versus game at tick " + Determinism.DeterministicClock.Ticks);
-                        try { ZXSystem_GameLevel.get_Current()?.ShowMessage("Settlement " + winner + Members(winner) + " wins!", Color.Gold, 12000); }
+                        try { ZXSystem_GameLevel.get_Current()?.ShowMessage(winner + "번 정착지" + Members(winner) + "가 승리했습니다!", Color.Gold, 12000); }
                         catch { }
                         bool weWon = own == winner;
                         DXGame.Current.InvokeOnStartFrame(() => ZXSystem_GameLevel.get_Current()?.EndGame(weWon));

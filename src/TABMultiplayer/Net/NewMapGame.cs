@@ -53,15 +53,19 @@ namespace TABMultiplayer.Net
             }
 
             public string Describe() =>
-                ThemeName(Theme) + ", " + SizeLabel(Size) + ", " + Durations[Duration].Label + ", infected " + InfectedLevels[Infected].Label;
+                ThemeName(Theme) + ", " + SizeLabel(Size) + ", " + Durations[Duration].Label + ", 감염체 " + InfectedLevels[Infected].Label;
         }
 
         // The game's own choices (NewSurvivalGame): game duration factor and infected population factor.
         public static readonly (float Factor, string Label)[] Durations =
-            { (1.5f, "150 days"), (1.2f, "120 days"), (1f, "100 days"), (0.8f, "80 days") };
+            { (1.5f, "150일"), (1.2f, "120일"), (1f, "100일"), (0.8f, "80일") };
+
+        /// <summary>The number of days of a duration choice (150, 120, 100, 80), for texts.</summary>
+        public static int DurationDays(int duration) =>
+            (int)Math.Round(Durations[Math.Max(0, Math.Min(Durations.Length - 1, duration))].Factor * 100f);
 
         public static readonly (float Factor, string Label)[] InfectedLevels =
-            { (0.2f, "very low"), (0.5f, "low"), (0.8f, "medium"), (1f, "high"), (1.2f, "very high"), (1.5f, "nightmare") };
+            { (0.2f, "매우 적음"), (0.5f, "적음"), (0.8f, "보통"), (1f, "많음"), (1.2f, "매우 많음"), (1.5f, "악몽") };
 
         /// <summary>The map themes this player can choose, in the game's order (locked ones left out).</summary>
         public static List<ZXMapThemeType> Themes()
@@ -96,7 +100,7 @@ namespace TABMultiplayer.Net
                 int end = d.IndexOf(". ", StringComparison.Ordinal); // the first sentence fits the lobby row
                 if (end > 0) d = d.Substring(0, end + 1);
                 if (d.Length > 80) { int cut = d.LastIndexOf(' ', 78); d = d.Substring(0, cut > 40 ? cut : 78).TrimEnd(',', ' ') + "..."; }
-                return (d.Length > 0 ? d + " " : "") + "(score x" + t._ScoreFactor.ToString("0.##", CultureInfo.InvariantCulture) + ")";
+                return (d.Length > 0 ? d + " " : "") + "(점수 x" + t._ScoreFactor.ToString("0.##", CultureInfo.InvariantCulture) + ")";
             }
             catch { return ""; }
         }
@@ -175,9 +179,9 @@ namespace TABMultiplayer.Net
         /// Map size in cells: the game's survival maps are 256; settlement games (phase C) need room for several starts.
         /// The generator's maximum is 512 (4x the area). Test setting TestMapCells overrides it.
         /// </summary>
-        public static readonly (int Cells, string Label)[] Sizes = { (256, "Normal"), (384, "Big"), (512, "Giant") };
+        public static readonly (int Cells, string Label)[] Sizes = { (256, "보통"), (384, "큼"), (512, "거대") };
 
-        public static string SizeLabel(int size) => size >= 0 && size < Sizes.Length ? Sizes[size].Label + " (" + Sizes[size].Cells + ")" : "auto";
+        public static string SizeLabel(int size) => size >= 0 && size < Sizes.Length ? Sizes[size].Label + " (" + Sizes[size].Cells + ")" : "자동";
 
         public static int MapCells(Settings s)
         {

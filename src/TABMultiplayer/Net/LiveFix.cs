@@ -198,7 +198,7 @@ namespace TABMultiplayer.Net
             Log.Info(text);
             ThreadPool.QueueUserWorkItem(_ => Lockstep.SendToPlayer(done.Player, "LFV|" + tick.ToString(CultureInfo.InvariantCulture) + "|ok"));
             int who = done.Player;
-            Session.Post(() => Session.LiveFixNote(who, true, "back in sync (corrected while the game ran)"));
+            Session.Post(() => Session.LiveFixNote(who, true, "게임을 멈추지 않고 바로잡았습니다"));
         }
 
         private static Verdict HostMismatch(long tick, int player)
@@ -206,7 +206,7 @@ namespace TABMultiplayer.Net
             if (!Enabled) return Verdict.NotHandled;
             string early = null;
             Episode fresh = null;
-            string failWhy = null;
+            string failWhy = null, failShown = null;
             Episode failEp = null;
             bool retry = false;
             lock (Gate)
@@ -221,6 +221,8 @@ namespace TABMultiplayer.Net
                         // rows now include them), at most MaxAttempts per desync episode; then the full reload.
                         failWhy = "the state hash still differs at tick " + tick + " after the correction at boundary " + ep.B
                                   + (ep.Attempt > 1 ? " (retry " + (ep.Attempt - 1) + " of the desync at tick " + ep.FirstT + ")" : "");
+                        failShown = "보정 후에도 틱 " + tick + "의 상태가 여전히 다릅니다"
+                                    + (ep.Attempt > 1 ? " (틱 " + ep.FirstT + " 동기화 오류의 재시도 " + (ep.Attempt - 1) + ")" : "");
                         if (ep.Attempt < MaxAttempts && Lockstep.TryGetLiveRows(tick, out Row[] rows2, out Header header2))
                         {
                             fresh = new Episode { Player = player, T = tick, FirstT = ep.FirstT, Attempt = ep.Attempt + 1, Stage = Stage.WaitBuckets, Mine = rows2, MyHeader = header2 };
@@ -234,6 +236,7 @@ namespace TABMultiplayer.Net
                         {
                             failEp = ep;
                             if (ep.Attempt < MaxAttempts) failWhy += "; no retry: the hash rows of tick " + tick + " are no longer kept";
+                            if (ep.Attempt < MaxAttempts) failShown += ". 틱 " + tick + "의 비교 데이터가 남아 있지 않아 재시도할 수 없습니다";
                         }
                     }
                     else return Verdict.Ongoing;
@@ -262,7 +265,7 @@ namespace TABMultiplayer.Net
             }
             if (failEp != null)
             {
-                Fail(failEp, failWhy);
+                Fail(failEp, failWhy, shown: failShown);
                 return Verdict.Ongoing;
             }
             if (early != null) { string data = early; ThreadPool.QueueUserWorkItem(_ => Guard(() => OnBuckets(player, tick, data))); }
@@ -362,7 +365,7 @@ namespace TABMultiplayer.Net
             catch (Exception ex)
             {
                 Log.Error("LiveFix: bad message " + p[0] + " from player " + from, ex);
-                if (Lockstep.IsHost) { Episode ep; lock (Gate) Episodes.TryGetValue(from, out ep); if (ep != null) Fail(ep, "a bad " + p[0] + " message: " + ex.Message); }
+                if (Lockstep.IsHost) { Episode ep; lock (Gate) Episodes.TryGetValue(from, out ep); if (ep != null) Fail(ep, "a bad " + p[0] + " message: " + ex.Message, shown: "잘못된 " + p[0] + " 메시지: " + ex.Message); }
             }
         }
 
@@ -391,22 +394,22 @@ namespace TABMultiplayer.Net
                 theirs = Header.Read(r);
                 sums = new ulong[r.ReadInt32()];
                 for (int i = 0; i < sums.Length; i++) sums[i] = r.ReadUInt64();
-                if (tick != t || sums.Length != Buckets) { Fail(ep, "the client's groups do not fit"); return; }
+                if (tick != t || sums.Length != Buckets) { Fail(ep, "the client's groups do not fit", shown: "상대 PC의 비교 그룹이 맞지 않습니다"); return; }
             }
             Header mineH = ep.MyHeader;
-            if (theirs.EconRest != mineH.EconRest) { Fail(ep, "research, mayors or other one-time commands differ (not corrected live)"); return; }
-            if (theirs.Fallen != mineH.Fallen) { Fail(ep, "a different set of fallen settlements"); return; }
+            if (theirs.EconRest != mineH.EconRest) { Fail(ep, "research, mayors or other one-time commands differ (not corrected live)", shown: "연구, 시장 또는 다른 일회성 명령이 다릅니다 (게임 중에 바로잡을 수 없음)"); return; }
+            if (theirs.Fallen != mineH.Fallen) { Fail(ep, "a different set of fallen settlements", shown: "함락된 정착지가 서로 다릅니다"); return; }
             var notes = new List<string>();
             if (!theirs.Draws.SequenceEqual(mineH.Draws))
                 notes.Add("random draws differ (ids/random/scene/behaviour here " + string.Join("/", mineH.Draws) + ", there " + string.Join("/", theirs.Draws) + ")");
             if (!theirs.Econ.SequenceEqual(mineH.Econ))
             {
-                if (theirs.Econ.Length != mineH.Econ.Length) { Fail(ep, "a different economy layout"); return; }
+                if (theirs.Econ.Length != mineH.Econ.Length) { Fail(ep, "a different economy layout", shown: "경제 데이터 구성이 다릅니다"); return; }
                 notes.Add("economy numbers differ (" + Enumerable.Range(0, mineH.Econ.Length).Count(i => mineH.Econ[i] != theirs.Econ[i]) + " values)");
             }
             ulong[] mine = BucketSums(ep.Mine);
             List<int> diff = Enumerable.Range(0, Buckets).Where(i => mine[i] != sums[i]).ToList();
-            if (diff.Count > MaxBuckets) { Fail(ep, diff.Count + " of " + Buckets + " entity groups differ (too many to correct live)"); return; }
+            if (diff.Count > MaxBuckets) { Fail(ep, diff.Count + " of " + Buckets + " entity groups differ (too many to correct live)", shown: "개체 그룹 " + Buckets + "개 중 " + diff.Count + "개가 다릅니다 (게임 중에 바로잡기에는 너무 많음)"); return; }
             lock (Gate)
             {
                 if (!Episodes.TryGetValue(player, out Episode cur) || cur != ep) return;
@@ -467,7 +470,11 @@ namespace TABMultiplayer.Net
                 Fail(ep, (onlyHere.Count > 0 ? onlyHere.Count + " entities only on the host (" + string.Join(", ", onlyHere.Take(5)) + ")" : "")
                          + (onlyHere.Count > 0 && onlyThere.Count > 0 ? ", " : "")
                          + (onlyThere.Count > 0 ? onlyThere.Count + " only on player " + player + "'s PC (" + string.Join(", ", onlyThere.Take(5)) + ")" : "")
-                         + " (the live correction cannot add or remove entities)");
+                         + " (the live correction cannot add or remove entities)",
+                     shown: (onlyHere.Count > 0 ? "방장에게만 있는 개체 " + onlyHere.Count + "개 (" + string.Join(", ", onlyHere.Take(5)) + ")" : "")
+                         + (onlyHere.Count > 0 && onlyThere.Count > 0 ? ", " : "")
+                         + (onlyThere.Count > 0 ? "플레이어 " + player + "의 PC에만 있는 개체 " + onlyThere.Count + "개 (" + string.Join(", ", onlyThere.Take(5)) + ")" : "")
+                         + " (게임 중 보정으로는 개체를 더하거나 뺄 수 없음)");
                 return;
             }
             var ids = new List<ulong>();
@@ -480,10 +487,11 @@ namespace TABMultiplayer.Net
             }
             if (bad.Count > 0)
             {
-                Fail(ep, bad.Count + " entities differ in type, command, orders or settlement (" + string.Join(", ", bad.Take(5)) + "; not corrected live)");
+                Fail(ep, bad.Count + " entities differ in type, command, orders or settlement (" + string.Join(", ", bad.Take(5)) + "; not corrected live)",
+                    shown: "개체 " + bad.Count + "개의 종류, 명령 또는 정착지가 다릅니다 (" + string.Join(", ", bad.Take(5)) + "; 게임 중에 바로잡을 수 없음)");
                 return;
             }
-            if (ids.Count > MaxEntities) { Fail(ep, ids.Count + " entities differ (too many to correct live)"); return; }
+            if (ids.Count > MaxEntities) { Fail(ep, ids.Count + " entities differ (too many to correct live)", shown: "개체 " + ids.Count + "개가 다릅니다 (게임 중에 바로잡기에는 너무 많음)"); return; }
             lock (Gate)
             {
                 if (!Episodes.TryGetValue(player, out Episode cur) || cur != ep) return;
@@ -536,7 +544,7 @@ namespace TABMultiplayer.Net
                 if (ok == "ok") { ep.Applied = true; ep.AppliedText = text; }
             }
             Log.Info("LiveFix: player " + player + " applied the state of boundary " + b + ": " + ok + " - " + text);
-            if (ok != "ok") Fail(ep, "player " + player + " could not apply everything: " + text);
+            if (ok != "ok") Fail(ep, "player " + player + " could not apply everything: " + text, shown: "플레이어 " + player + "이(가) 보정을 모두 적용하지 못했습니다: " + text);
         }
 
         // ================= the boundary (main thread, between two ticks) =================
@@ -592,13 +600,14 @@ namespace TABMultiplayer.Net
                 {
                     Log.Error("LiveFix: taking the state for boundary " + k + " failed", ex);
                     Lockstep.SendToPlayer(ep.Player, "LFD|" + k.ToString(CultureInfo.InvariantCulture) + "|-");
-                    Fail(ep, "taking the host's state failed: " + ex.Message, released: true);
+                    Fail(ep, "taking the host's state failed: " + ex.Message, released: true, shown: "방장의 게임 상태를 가져오지 못했습니다: " + ex.Message);
                     continue;
                 }
                 if (b64.Length > MaxMessageChars)
                 {
                     Lockstep.SendToPlayer(ep.Player, "LFD|" + k.ToString(CultureInfo.InvariantCulture) + "|-");
-                    Fail(ep, "the state is too big to send live (" + b64.Length / 1024 + " KB)", released: true);
+                    Fail(ep, "the state is too big to send live (" + b64.Length / 1024 + " KB)", released: true,
+                        shown: "게임 상태가 너무 커서 게임 중에 보낼 수 없습니다 (" + b64.Length / 1024 + " KB)");
                     continue;
                 }
                 Lockstep.SendToPlayer(ep.Player, "LFD|" + k.ToString(CultureInfo.InvariantCulture) + "|" + b64);
@@ -698,11 +707,14 @@ namespace TABMultiplayer.Net
             if (!Lockstep.IsHost) return;
             List<Episode> late;
             lock (Gate) late = Episodes.Values.Where(e => e.Age.Elapsed.TotalSeconds > EpisodeTimeoutSec).ToList();
-            foreach (Episode ep in late) Fail(ep, "it took longer than " + EpisodeTimeoutSec + " s (stage " + ep.Stage + ")");
+            foreach (Episode ep in late) Fail(ep, "it took longer than " + EpisodeTimeoutSec + " s (stage " + ep.Stage + ")",
+                shown: EpisodeTimeoutSec + "초가 넘게 걸렸습니다 (단계 " + ep.Stage + ")");
         }
 
         /// <summary>Host: give the episode up, release the client if it waits at a boundary, and reload everyone (the old way).</summary>
-        private static void Fail(Episode ep, string why, bool released = false)
+        /// <param name="why">English, for the log and the client (LFX).</param>
+        /// <param name="shown">The reason as shown on screen (Korean); null = <paramref name="why"/>.</param>
+        private static void Fail(Episode ep, string why, bool released = false, string shown = null)
         {
             bool release;
             lock (Gate)
@@ -718,7 +730,7 @@ namespace TABMultiplayer.Net
                       + (ep.Attempt > 1 ? ", attempt " + ep.Attempt + " of " + MaxAttempts + ", first desync at tick " + ep.FirstT : "") + "): " + why + "; the full reload follows");
             if (release) Lockstep.SendToPlayer(ep.Player, "LFD|" + ep.B.ToString(CultureInfo.InvariantCulture) + "|-");
             Lockstep.SendToPlayer(ep.Player, "LFX|" + ep.T.ToString(CultureInfo.InvariantCulture) + "|" + why.Replace('|', '/'));
-            string text = why;
+            string text = shown ?? why;
             Session.Post(() => Session.LiveFixFailed(ep.Player, ep.T, text));
         }
 

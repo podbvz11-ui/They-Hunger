@@ -32,8 +32,11 @@ namespace TABMultiplayer.Net
         private const long GameZipMaxBytes = 4L * 1024 * 1024;
 
         private const string Key = "TABMP-feedback";
-        private const string Scrambled =
-            "PDU2PSMXSUoBDRECDBkwbyEiPQIHFQxLFQQBAzsuKT5/HFNdVVdXVFZTY3VweWYYUVFQXE0pLgMxdnomHGZWAVACLlkaWTYTNB4BfC0NLFQ4EVQTYA8rNzocE1M0DSA1MyAOdQAgYEdRIBQQOlQJWTkrdSE+RT4pKQ==";
+        // They Hunger: the upstream webhook (the original developer's Discord) is removed, so our players' reports never go
+        // there. Empty = in-game feedback is off; Send tells the player where to report instead. Put our own scrambled
+        // webhook here (XOR with Key, base64) to turn it on again.
+        private const string Scrambled = "";
+        private const string IssuesUrl = "github.com/podbvz11-ui/They-Hunger/issues";
 
         private static readonly Stopwatch SinceLast = new Stopwatch();
         private static int _sent;
@@ -58,17 +61,18 @@ namespace TABMultiplayer.Net
         public static bool Send(string text, string player, bool attachLogs)
         {
             text = (text ?? "").Trim();
-            if (_busy) { _status = "Still sending the last feedback..."; return false; }
+            if (Scrambled.Length == 0) { _status = "이 빌드에서는 게임 내 의견 보내기가 꺼져 있습니다. 문제는 여기에 알려 주세요: " + IssuesUrl; return false; }
+            if (_busy) { _status = "이전 의견을 아직 보내는 중..."; return false; }
             if (SinceLast.IsRunning && SinceLast.Elapsed.TotalSeconds < CooldownSec)
             {
-                _status = "Please wait " + (int)Math.Ceiling(CooldownSec - SinceLast.Elapsed.TotalSeconds) + " s before sending again.";
+                _status = (int)Math.Ceiling(CooldownSec - SinceLast.Elapsed.TotalSeconds) + "초 후에 다시 보낼 수 있습니다.";
                 return false;
             }
-            if (text.Length < 3) { _status = "Type your feedback first."; return false; }
+            if (text.Length < 3) { _status = "먼저 의견을 입력하세요."; return false; }
             if (text.Length > MaxTextChars) text = text.Substring(0, MaxTextChars);
-            if (_sent >= MaxPerRun) { _status = "You sent " + MaxPerRun + " messages already. Restart the game to send more."; return false; }
+            if (_sent >= MaxPerRun) { _status = "이미 " + MaxPerRun + "번 보냈습니다. 더 보내려면 게임을 다시 시작하세요."; return false; }
             _busy = true;
-            _status = attachLogs ? "Packing the logs and sending..." : "Sending...";
+            _status = attachLogs ? "로그를 묶어서 보내는 중..." : "보내는 중...";
             string build = BuildInfo.Display();
             string phase = Session.Current.ToString();
             Task.Run(() =>
@@ -82,7 +86,7 @@ namespace TABMultiplayer.Net
                         _sent++;
                         SinceLast.Restart();
                         _lastOk = true;
-                        _status = "Thank you! Your feedback was sent" + (zip != null ? " with your logs (" + (zip.Length / 1024) + " KB)." : ".");
+                        _status = "감사합니다! 의견을 보냈습니다" + (zip != null ? " (로그 " + (zip.Length / 1024) + " KB 첨부)." : ".");
                         Log.Info("Feedback: sent (" + text.Length + " characters, attachment " + (zip?.Length ?? 0) / 1024 + " KB)");
                     }
                     else
@@ -93,7 +97,7 @@ namespace TABMultiplayer.Net
                 }
                 catch (Exception ex)
                 {
-                    _status = "Could not send the feedback (" + ex.Message + "). Check your internet connection and try again.";
+                    _status = "의견을 보낼 수 없습니다 (" + ex.Message + "). 인터넷 연결을 확인하고 다시 시도하세요.";
                     Log.Error("Feedback: sending failed", ex);
                 }
                 finally { _busy = false; }
@@ -130,10 +134,10 @@ namespace TABMultiplayer.Net
                 AddBytes(zip, "info.txt", Encoding.UTF8.GetBytes(info.ToString()));
                 AddBytes(zip, "feedback.txt", Encoding.UTF8.GetBytes(text));
                 byte[] log = Tail(Log.FilePath, smallLogs ? ModLogTailBytes / 4 : ModLogTailBytes);
-                if (log != null) AddBytes(zip, "TABMultiplayer.log", log);
+                if (log != null) AddBytes(zip, "TheyHunger.log", log);
                 // The previous run's log: how it ended (the "Exit:" lines of a hang on Exit to desktop, 2026-12-10).
                 byte[] prev = Tail(Log.PreviousPath, ModLogTailBytes / 8);
-                if (prev != null) AddBytes(zip, "TABMultiplayer.previous.log", prev);
+                if (prev != null) AddBytes(zip, "TheyHunger.previous.log", prev);
                 string zxLog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", "They Are Billions", "ZXLog.txt");
                 byte[] zx = Tail(zxLog, smallLogs ? ZxLogTailBytes / 4 : ZxLogTailBytes);
                 if (zx != null) AddBytes(zip, "ZXLog.txt", zx);
@@ -215,10 +219,10 @@ namespace TABMultiplayer.Net
                 string detail = "";
                 try { using (var sr = new StreamReader(r.GetResponseStream())) detail = sr.ReadToEnd(); } catch { }
                 Log.Info("Feedback: Discord answered " + code + ": " + (detail.Length > 300 ? detail.Substring(0, 300) : detail));
-                if (code == 429) return "Discord is busy right now. Please try again in a minute.";
-                if (code == 413) return "The logs are too big to send. Try again without the logs.";
-                if (code == 404 || code == 401) return "The feedback channel is not available. Please tell the developer another way.";
-                return "Discord refused the feedback (" + code + "). Please try again later.";
+                if (code == 429) return "지금은 Discord가 바쁩니다. 1분 후에 다시 시도하세요.";
+                if (code == 413) return "로그가 너무 커서 보낼 수 없습니다. 로그 없이 다시 시도하세요.";
+                if (code == 404 || code == 401) return "의견 채널을 사용할 수 없습니다. 다른 방법으로 개발자에게 알려 주세요.";
+                return "Discord가 의견을 거부했습니다 (" + code + "). 나중에 다시 시도하세요.";
             }
         }
 

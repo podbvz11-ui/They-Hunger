@@ -255,7 +255,7 @@ namespace TABMultiplayer.Net
                 return;
             }
             g.LogBytes[player] = used + data.Length;
-            Append(g, Path.Combine(PlayerFolder(g, player, safeName), "TABMultiplayer.log"), data);
+            Append(g, Path.Combine(PlayerFolder(g, player, safeName), "TheyHunger.log"), data);
 
             string label = "P" + player + " " + safeName;
             var sb = new StringBuilder();
@@ -461,8 +461,8 @@ namespace TABMultiplayer.Net
                 if (live.Equals("off", StringComparison.OrdinalIgnoreCase)) root = null;
                 else if (live.Length > 0) root = live;
                 else if (test) root = null; // test windows never write to the share by themselves
-                else if (zipFolder.Length > 0) root = Path.Combine(zipFolder, "TABMultiplayer-logs");
-                else if (Directory.Exists(@"W:\")) root = @"W:\TABMultiplayer-logs";
+                else if (zipFolder.Length > 0) root = Path.Combine(zipFolder, "TheyHunger-logs");
+                else if (Directory.Exists(@"W:\")) root = @"W:\TheyHunger-logs";
                 if (root != null && string.Equals(Path.GetFullPath(root).TrimEnd('\\', '/'), Path.GetFullPath(LocalRoot).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
                     root = null; // already the local folder
                 if (root == null) { g.RemoteOff = true; return; }

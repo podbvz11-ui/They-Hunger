@@ -46,7 +46,7 @@ namespace TABMultiplayer.Net
                 string dir = Path.Combine(RootFolder, DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + label
                                                        + (Instance.Id > 1 ? "-i" + Instance.Id : "")); // test windows share the folder
                 Directory.CreateDirectory(dir);
-                if (!start.StartsWith("NEW:", StringComparison.Ordinal))
+                if (!Session.IsFreshStart(start))
                     foreach (string ext in new[] { ".zxsav", ".zxcheck", Settlements.Settlements.SidecarExtension })
                     {
                         string from = Path.Combine(saveFolder, saveName + ext);
@@ -225,7 +225,7 @@ namespace TABMultiplayer.Net
             if (OldFrameOrder) Log.Info("Replay: recorded with the old frame order (format " + (format ?? "none") + "): orders run before the start-frame queue in this playback");
             if (header.TryGetValue("build", out string build) && build != BuildInfo.Id)
                 Log.Info("Replay: recorded with mod build " + build + ", this is " + BuildInfo.Id + "; it may play differently");
-            if (!start.StartsWith("NEW:", StringComparison.Ordinal))
+            if (!Session.IsFreshStart(start))
             {
                 // A save: load it like a client loads the host's save (the session save folder).
                 string folder = Session.SessionSaveFolder();
@@ -302,7 +302,7 @@ namespace TABMultiplayer.Net
                 {
                     _verified = true;
                     Log.Info("REPLAY VERIFIED: 0 DESYNCS (" + _checked + " state hashes compared, up to tick " + tick + ")");
-                    Session.Post(() => ShowOnScreen("Replay verified: 0 desyncs (" + _checked + " hashes, tick " + tick + ")", System.Drawing.Color.LightGreen));
+                    Session.Post(() => ShowOnScreen("리플레이 검증 완료: 동기화 오류 0건 (해시 " + _checked + "개, 틱 " + tick + ")", System.Drawing.Color.LightGreen));
                 }
                 return;
             }
@@ -325,7 +325,7 @@ namespace TABMultiplayer.Net
             Session.Post(() =>
             {
                 try { PauseVote.SetPausedDirect(DXGame.Current, true); } catch { }
-                ShowOnScreen("REPLAY DESYNC AT TICK " + tick + " (details in TABMultiplayer.log)", System.Drawing.Color.OrangeRed);
+                ShowOnScreen("리플레이 동기화 오류: 틱 " + tick + " (자세한 내용은 TheyHunger.log)", System.Drawing.Color.OrangeRed);
             });
         }
 

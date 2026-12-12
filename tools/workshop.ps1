@@ -1,6 +1,6 @@
 # Uploads the latest GitHub release of the mod to the Steam Workshop (They Are Billions, app 644930).
 #
-#   .\tools\release.ps1 -Notes "..."        # first: the GitHub release (stages build\release\TABMultiplayer)
+#   .\tools\release.ps1 -Notes "..."        # first: the GitHub release (stages build\release\TheyHunger)
 #   .\tools\workshop.ps1                    # then: the same build to the Workshop
 #   .\tools\workshop.ps1 -Visibility public # only when the user says so
 #
@@ -15,15 +15,15 @@
 param(
     [string]$ChangeNote = "",
     [ValidateSet("", "private", "friends", "public")][string]$Visibility = "",
-    [string]$Repo = "patatties/TABMultiplayer",
+    [string]$Repo = "podbvz11-ui/They-Hunger",
     [switch]$DryRun  # build the package in build\workshop, upload nothing
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
-    $stage = Join-Path $root "build\release\TABMultiplayer"
-    $dll = Join-Path $stage "TABMultiplayer.dll"
+    $stage = Join-Path $root "build\release\TheyHunger"
+    $dll = Join-Path $stage "TheyHunger.dll"
     if (-not (Test-Path $dll)) { throw "No staged release in $stage. Run tools\release.ps1 first." }
 
     # Only a build that is also the latest GitHub release goes to the Workshop (released builds are tested builds).
