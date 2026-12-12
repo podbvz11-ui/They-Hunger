@@ -25,6 +25,11 @@ $env:SteamAppId = "644930"; $env:SteamGameId = "644930"
 $p = Start-Process -FilePath $exe -ArgumentList "-editor" -WorkingDirectory $GameDir -PassThru
 Write-Host "Editor started (pid $($p.Id))."
 if ($Commands.Count -eq 0) { return }
+# Unattended: dialogs of the game window (the mod loader's questions, error boxes) are answered and logged.
+. (Join-Path $PSScriptRoot "dialog-guard.ps1")
+$dialogLog = Join-Path $mod "dialogs.log"
+if (Test-Path $dialogLog) { Remove-Item $dialogLog }
+Start-DialogGuard $dialogLog | Out-Null
 
 $deadline = (Get-Date).AddSeconds($TimeoutSec)
 while ((Get-Date) -lt $deadline) {
@@ -33,3 +38,4 @@ while ((Get-Date) -lt $deadline) {
     if ($p.HasExited -and -not (Get-Process TheyAreBillions -ErrorAction SilentlyContinue)) { break }
 }
 if (Test-Path $log) { Get-Content $log } else { Write-Warning "No log written." }
+if (Test-Path $dialogLog) { Write-Host "dialogs:"; Get-Content $dialogLog | ForEach-Object { Write-Host "  $_" } }

@@ -44,14 +44,11 @@ function Get-InstanceProcess([int]$n) {
     Get-Process -Id $id -ErrorAction SilentlyContinue
 }
 
-function Clear-CrashFlag {
-    $cfg = Join-Path $GameDir "Mods\ModLoaderConfig.json"
-    if (-not (Test-Path $cfg)) { return }
-    $json = Get-Content $cfg -Raw
-    if ($json -match '"LastGameExitedNormally"\s*:\s*false') {
-        [IO.File]::WriteAllText($cfg, ($json -replace '("LastGameExitedNormally"\s*:\s*)false', '${1}true'))
-    }
-}
+# Dialogs of the game windows (the mod loader's questions, error boxes) are answered and logged to <OutDir>\dialogs.log.
+. (Join-Path $PSScriptRoot "dialog-guard.ps1")
+function Clear-CrashFlag { Clear-LoaderCrashFlag $GameDir }
+$dialogLog = Join-Path $OutDir "dialogs.log"
+if (Test-Path $dialogLog) { Remove-Item $dialogLog }
 
 function Save-Shot($proc, [string]$name) {
     $proc.Refresh()
@@ -89,6 +86,7 @@ try {
     }
     [IO.File]::WriteAllLines($ini, $lines)
     Get-ChildItem $mod -Filter "*.trigger" -ErrorAction SilentlyContinue | Remove-Item
+    Start-DialogGuard $dialogLog | Out-Null # ends by itself with this script
 
     for ($k = 1; $k -le $Instances; $k++) {
         Clear-CrashFlag
@@ -132,4 +130,5 @@ finally {
     Clear-CrashFlag
     Get-ChildItem $mod -Filter "*.trigger" -ErrorAction SilentlyContinue | Remove-Item
     Write-Host "ini restored"
+    if (Test-Path $dialogLog) { Write-Host "dialogs:"; Get-Content $dialogLog | ForEach-Object { Write-Host "  $_" } }
 }
