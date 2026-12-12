@@ -49,8 +49,8 @@ namespace TABMultiplayer.Net
     /// </summary>
     internal static class Lockstep
     {
-        public const int ProtocolVersion = 4; // 4: host relay, up to 4 players
-        public const int MaxPlayers = 4;
+        public const int ProtocolVersion = 5; // 4: host relay, up to 4 players; 5: up to 8 players (They Hunger, 2026-12-12)
+        public const int MaxPlayers = 8;
         private const int HashInterval = 30;
         private const int PingIntervalMs = 2000;
         private const double PeerTimeoutSec = 30;

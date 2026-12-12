@@ -33,6 +33,9 @@ namespace TABMultiplayer.UI
         /// <summary>The current text (also for tests and the log).</summary>
         public static string Current { get; private set; } = "";
 
+        /// <summary>How many lines the players take on screen (two from 5 players on); 1 when nothing is shown.</summary>
+        public static int Lines { get; private set; } = 1;
+
         [HarmonyPatch(typeof(DXGame), "SetCamera")]
         private static class FramePatch
         {
@@ -71,8 +74,10 @@ namespace TABMultiplayer.UI
                     Text = " ",
                     MouseClickInteractionEnabled = false,
                 };
-                _text.Width = gui.Width * 0.6f;
+                _text.Width = gui.Width * 0.7f;
                 _text.SetHeightAutomatically();
+                Lines = 1;
+                Current = ""; // a new text object: write the line into it
                 _text.Location = new PointF((gui.Width - _text.Width) / 2f, DXScene.ScreenVirtualUnit * 4f);
                 gui.AddObject(_text);
                 _parent = gui;
@@ -83,6 +88,12 @@ namespace TABMultiplayer.UI
             {
                 Current = line;
                 _text.Text = line;
+                int lines = 1 + line.Count(ch => ch == '\n');
+                if (lines != Lines)
+                {
+                    Lines = lines;
+                    _text.SetHeightAutomatically();
+                }
             }
             _text.ColorHue = color;
 
@@ -122,9 +133,12 @@ namespace TABMultiplayer.UI
             var status = Lockstep.Status();
             var text = new StringBuilder();
             bool slow = false;
+            // Up to 4 players on a line: from 5 players on, two lines (8 players, 2026-12-12).
+            int shown = 0;
             foreach (Lockstep.PlayerStatus s in status)
             {
-                if (text.Length > 0) text.Append("   ·   ");
+                if (shown > 0) text.Append(shown % 4 == 0 ? "\n" : "   ·   ");
+                shown++;
                 text.Append('P').Append(s.Player).Append(' ').Append(NameOf(s.Player));
                 if (s.Gone) { text.Append(" (나감)"); continue; }
                 if (s.Player == 1) text.Append(" (방장)");
@@ -171,6 +185,7 @@ namespace TABMultiplayer.UI
             _text = null;
             _parent = null;
             Current = "";
+            Lines = 1;
         }
     }
 }

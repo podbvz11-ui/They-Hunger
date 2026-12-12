@@ -22,11 +22,17 @@ namespace TABMultiplayer.Settlements
     /// </summary>
     internal static class Colors
     {
-        // Index = lobby colour (Session.ColorNames: Blue, Green, Yellow, Purple).
+        // Index = lobby colour (Session.ColorNames: Blue, Green, Yellow, Purple, Cyan, Orange, Pink, White).
         private static readonly Color[] MapColors =
-            { Color.FromArgb(70, 150, 255), Color.FromArgb(70, 225, 70), Color.FromArgb(255, 220, 40), Color.FromArgb(185, 95, 255) };
+        {
+            Color.FromArgb(70, 150, 255), Color.FromArgb(70, 225, 70), Color.FromArgb(255, 220, 40), Color.FromArgb(185, 95, 255),
+            Color.FromArgb(40, 220, 230), Color.FromArgb(255, 145, 30), Color.FromArgb(255, 110, 190), Color.FromArgb(235, 235, 235),
+        };
         private static readonly Color[] Tints =
-            { Color.FromArgb(115, 160, 255), Color.FromArgb(135, 255, 135), Color.FromArgb(255, 230, 100), Color.FromArgb(195, 130, 255) }; // stronger (user, 2026-12-01)
+        {
+            Color.FromArgb(115, 160, 255), Color.FromArgb(135, 255, 135), Color.FromArgb(255, 230, 100), Color.FromArgb(195, 130, 255), // stronger (user, 2026-12-01)
+            Color.FromArgb(120, 240, 245), Color.FromArgb(255, 180, 100), Color.FromArgb(255, 150, 210), Color.FromArgb(250, 250, 250),
+        };
 
         private static readonly Dictionary<ulong, Color> Applied = new Dictionary<ulong, Color>();
         private static readonly Dictionary<ulong, DXObject> Chevrons = new Dictionary<ulong, DXObject>();

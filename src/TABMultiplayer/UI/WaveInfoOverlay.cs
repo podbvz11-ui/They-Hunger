@@ -67,6 +67,9 @@ namespace TABMultiplayer.UI
                 gui.AddObject(_text);
                 _parent = gui;
             }
+            // Below the players' line, which takes two lines from 5 players on (NetStatusOverlay.Lines).
+            float y = DXScene.ScreenVirtualUnit * 4f + _text.Height * (0.15f + Math.Max(1, NetStatusOverlay.Lines));
+            if (_text.Y != y) _text.Y = y;
             if (info != Current)
             {
                 Current = info;

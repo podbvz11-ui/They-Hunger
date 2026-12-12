@@ -188,6 +188,15 @@ namespace TABMultiplayer.Settlements
                 int k = (int)((uint)_seed % 4u);
                 foreach (int step in new[] { 0, 2, 1, 3 }) result.Add(ring[(k + step) % 4]);
                 spacing = (float)(d * Math.Sqrt(2));
+                if (n > 4)
+                {
+                    // 5 to 8 settlements (2026-12-12): the middles of the screen's edges, between the corners, as far from
+                    // the middle (the cell square's corners pulled in to the same circle); opposite ones first.
+                    int e = (int)Math.Round(d / Math.Sqrt(2));
+                    var edges = new[] { new Point(h + e, h - e), new Point(h + e, h + e), new Point(h - e, h + e), new Point(h - e, h - e) };
+                    foreach (int step in new[] { 0, 2, 1, 3 }) result.Add(edges[(k + step) % 4]);
+                    spacing = (float)(2 * d * Math.Sin(Math.PI / 8));
+                }
             }
             else
             {

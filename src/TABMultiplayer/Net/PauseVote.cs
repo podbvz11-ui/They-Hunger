@@ -12,7 +12,7 @@ using ZX;
 namespace TABMultiplayer.Net
 {
     /// <summary>
-    /// No free pause in a lockstep session, only a pause vote (up to 4 players).
+    /// No free pause in a lockstep session, only a pause vote (up to 8 players).
     ///
     /// While a session runs (Lockstep active, another player still there, first tick done, game not ending),
     /// DXGame.Paused always equals <see cref="Paused"/>: menus, message windows and questions no longer stop

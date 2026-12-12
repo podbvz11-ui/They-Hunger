@@ -16,7 +16,7 @@ using Color = System.Drawing.Color;
 namespace TABMultiplayer.Net
 {
     /// <summary>
-    /// The pre-game lobby (up to 4 players) over TCP: host on a port, join by address (LAN or IP), lobby state, chat,
+    /// The pre-game lobby (up to 8 players) over TCP: host on a port, join by address (LAN or IP), lobby state, chat,
     /// ready, save transfer and the start. The same TCP links then carry the game (Lockstep.StartSession).
     /// Steam P2P links plug into the same layer later (step 5); LAN discovery and the UI build on top of it.
     ///
@@ -45,11 +45,11 @@ namespace TABMultiplayer.Net
         private const int ChunkBytes = 256 * 1024;
         public const string SessionSaveFolderName = "TheyHunger-session";
 
-        // Never red: that is the zombies (user, 2026-12-01).
-        public static readonly string[] ColorNames = { "Blue", "Green", "Yellow", "Purple" };
+        // Never red: that is the zombies (user, 2026-12-01). One per player slot (8 players, 2026-12-12).
+        public static readonly string[] ColorNames = { "Blue", "Green", "Yellow", "Purple", "Cyan", "Orange", "Pink", "White" };
 
         /// <summary>The colour names as shown on screen (same order as <see cref="ColorNames"/>, which stays as the stored value).</summary>
-        public static readonly string[] ColorDisplayNames = { "파랑", "초록", "노랑", "보라" };
+        public static readonly string[] ColorDisplayNames = { "파랑", "초록", "노랑", "보라", "청록", "주황", "분홍", "하양" };
 
         /// <summary>A lobby colour (index into <see cref="ColorNames"/>) as shown on screen.</summary>
         public static string DisplayColor(int index) =>
@@ -59,7 +59,7 @@ namespace TABMultiplayer.Net
 
         public sealed class Slot
         {
-            public int Player;           // 1..4 (slot number = player number)
+            public int Player;           // 1..MaxPlayers (slot number = player number)
             public bool Open = true;     // free for a player to join
             public bool Taken;           // a player sits here
             public string Name = "";

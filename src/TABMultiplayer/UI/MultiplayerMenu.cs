@@ -75,8 +75,8 @@ namespace TABMultiplayer.UI
         internal static string ModeText(string mode) =>
             mode == "One settlement" ? "단일 정착지" : mode == "Co-op" ? "협동" : mode == "Versus" ? "대전" : mode;
 
-        /// <summary>Korean names of Session.ColorNames (Blue, Green, Yellow, Purple), by colour index.</summary>
-        internal static readonly string[] ColorTexts = { "파랑", "초록", "노랑", "보라" };
+        /// <summary>Korean names of Session.ColorNames, by colour index.</summary>
+        internal static string[] ColorTexts => Session.ColorDisplayNames;
 
         internal static string ColorText(int color) =>
             color >= 0 && color < ColorTexts.Length ? ColorTexts[color] : color >= 0 && color < Session.ColorNames.Length ? Session.ColorNames[color] : "?";
@@ -102,9 +102,9 @@ namespace TABMultiplayer.UI
 
         // Lobby
         private static DXTextObject _lobbyTitle, _lobbyStatus, _saveText, _mapDetails, _teamHeader;
-        private static readonly DXTextObject[] _slotName = new DXTextObject[4], _slotReady = new DXTextObject[4];
-        private static readonly OptionBox[] _slotColor = new OptionBox[4], _slotTeam = new OptionBox[4];
-        private static readonly ZXButtonScreen[] _slotAction = new ZXButtonScreen[4];
+        private static readonly DXTextObject[] _slotName = new DXTextObject[Session.MaxPlayers], _slotReady = new DXTextObject[Session.MaxPlayers];
+        private static readonly OptionBox[] _slotColor = new OptionBox[Session.MaxPlayers], _slotTeam = new OptionBox[Session.MaxPlayers];
+        private static readonly ZXButtonScreen[] _slotAction = new ZXButtonScreen[Session.MaxPlayers];
         private static DXListView _saves;
         private static List<string> _saveNames = new List<string>();
         private static readonly DXTextObject[] _chatLines = new DXTextObject[4];
@@ -584,16 +584,18 @@ namespace TABMultiplayer.UI
             _teamHeader = Label(c, cTeam, y, w * 0.15f, "정착지");
             Label(c, cReady, y, w * 0.11f, "준비");
             y += U * 22f;
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < Session.MaxPlayers; i++)
             {
                 int slot = i + 1;
-                Label(c, cNum, y + U * 2f, w * 0.04f, slot.ToString());
-                _slotName[i] = Label(c, cName, y + U * 2f, w * 0.31f, "");
-                _slotColor[i] = new OptionBox(c, cColor, y, w * 0.15f, 0, U * 22f, "", pick => PickColor(slot, pick));
-                _slotTeam[i] = new OptionBox(c, cTeam, y, w * 0.14f, 0, U * 22f, "", pick => PickTeam(slot, pick));
-                _slotReady[i] = Label(c, cReady, y + U * 2f, w * 0.11f, "");
+                Label(c, cNum, y + U * 1f, w * 0.04f, slot.ToString());
+                _slotName[i] = Label(c, cName, y + U * 1f, w * 0.31f, "");
+                _slotColor[i] = new OptionBox(c, cColor, y, w * 0.15f, 0, U * 20f, "", pick => PickColor(slot, pick));
+                _slotTeam[i] = new OptionBox(c, cTeam, y, w * 0.14f, 0, U * 20f, "", pick => PickTeam(slot, pick));
+                _slotReady[i] = Label(c, cReady, y + U * 1f, w * 0.11f, "");
                 _slotAction[i] = Button(c, cAction, y, w * 0.19f, "", () => SlotAction(slot));
-                y += U * 24f;
+                _slotAction[i].Height = U * 20f;
+                _slotAction[i].Update();
+                y += U * 21f; // 8 players (2026-12-12): rows a little closer so the settings stay in view
             }
             y += U * 6f;
             // Game settings (user, 2026-12-02: more information than fitted; drop-downs; descriptions not cut off): two
@@ -781,10 +783,14 @@ namespace TABMultiplayer.UI
             else if (Session.Current == Session.Phase.Lobby && Session.LocalPlayer >= 1) Session.SetReady(!Session.Slots[Session.LocalPlayer - 1].Ready);
         }
 
-        // Blue, Green, Yellow, Purple (Session.ColorNames); never red, that is the zombies.
+        // Session.ColorNames (Blue, Green, Yellow, Purple, Cyan, Orange, Pink, White); never red, that is the zombies.
         internal static Color SlotColor(int color) => SlotColors[Math.Max(0, color) % SlotColors.Length];
 
-        private static readonly Color[] SlotColors ={ Color.FromArgb(90, 150, 255), Color.FromArgb(110, 220, 110), Color.FromArgb(240, 220, 80), Color.FromArgb(190, 120, 255) };
+        private static readonly Color[] SlotColors =
+        {
+            Color.FromArgb(90, 150, 255), Color.FromArgb(110, 220, 110), Color.FromArgb(240, 220, 80), Color.FromArgb(190, 120, 255),
+            Color.FromArgb(70, 225, 235), Color.FromArgb(255, 160, 60), Color.FromArgb(255, 130, 200), Color.FromArgb(235, 235, 235),
+        };
 
         // ================= test hook =================
 
@@ -1038,7 +1044,7 @@ namespace TABMultiplayer.UI
                 bool ownStrongholds = Session.Mode == "map"; // every player their own settlement: no choice
                 _teamHeader.Visible = Session.SettlementsOn && !ownStrongholds;
                 int settlements = SettlementChoices();
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < Session.MaxPlayers; i++)
                 {
                     Session.Slot s = Session.Slots[i];
                     bool me = inLobby && s.Player == Session.LocalPlayer;

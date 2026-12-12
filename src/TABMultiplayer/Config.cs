@@ -689,9 +689,9 @@ RestoreSaveOnStart =
                 config.TestGameZips = GetBool(values, "TestGameZips", false);
                 if (values.TryGetValue("GameZipFolder", out var zipFolder)) config.GameZipFolder = zipFolder.Trim();
                 if (values.TryGetValue("LiveLogFolder", out var liveLogFolder)) config.LiveLogFolder = liveLogFolder.Trim();
-                config.NetPlayers = Math.Max(1, Math.Min(4, GetInt(values, "NetPlayers", 2)));
+                config.NetPlayers = Math.Max(1, Math.Min(Net.Lockstep.MaxPlayers, GetInt(values, "NetPlayers", 2)));
                 if (values.TryGetValue("AutoSession", out var autoSession) && autoSession.Trim().ToLowerInvariant() != "off") config.AutoSession = autoSession.Trim();
-                config.AutoSessionPlayers = Math.Max(1, Math.Min(4, GetInt(values, "AutoSessionPlayers", 2)));
+                config.AutoSessionPlayers = Math.Max(1, Math.Min(Net.Lockstep.MaxPlayers, GetInt(values, "AutoSessionPlayers", 2)));
                 config.AutoSessionSave = values.TryGetValue("AutoSessionSave", out var ass) && ass.Trim().Length > 0 ? ass.Trim() : config.RestoreSaveOnStart;
                 if (values.TryGetValue("AutoSessionAddress", out var asa) && asa.Trim().Length > 0) config.AutoSessionAddress = asa.Trim();
                 config.AutoSessionPort = GetInt(values, "AutoSessionPort", 27750);
