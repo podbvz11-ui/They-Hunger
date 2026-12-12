@@ -364,7 +364,8 @@ namespace TABMultiplayer.Settlements
             public readonly List<(int Settlement, string Name)> Players = new List<(int, string)>();
         }
 
-        public static SaveInfo ReadSaveInfo(string sidecarPath)
+        /// <param name="anyCount">Also a save of one settlement (its room rules: the lobby resumes it with them).</param>
+        public static SaveInfo ReadSaveInfo(string sidecarPath, bool anyCount = false)
         {
             try
             {
@@ -384,7 +385,7 @@ namespace TABMultiplayer.Settlements
                     }
                     else if (f[0] == "player" && f.Length >= 3 && int.TryParse(f[1], out int s)) info.Players.Add((s, string.Join(" ", f.Skip(2))));
                 }
-                return info.Count > 1 ? info : null;
+                return info.Count > 1 || anyCount ? info : null;
             }
             catch (Exception ex) { Log.Error("Settlements: could not read " + sidecarPath, ex); return null; }
         }
