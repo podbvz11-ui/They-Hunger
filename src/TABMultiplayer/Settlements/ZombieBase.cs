@@ -102,10 +102,22 @@ namespace TABMultiplayer.Settlements
                     Fat = HungerRules.DayAt(f, 0.15f, FirstWaveDay + 4),
                     MoreMutants = HungerRules.DayAt(f, 0.25f, FirstWaveDay + 10),
                 };
+                // The calm days (user 2026-12-12: nothing grows in the first 15 days; the kinds that came before then
+                // come from then on, "15일부터 등장"): one a day in their old order, so day 15 is no wall of zombies.
+                int calm = HungerRules.CalmDays;
+                s.Soldiers = Math.Max(s.Soldiers, calm);
+                s.Horde = Math.Max(s.Horde, calm + 1);
+                s.Strong = Math.Max(s.Strong, calm + 2);
+                s.Fat = Math.Max(s.Fat, calm);
+                s.Venom = Math.Max(s.Venom, calm + 3);
+                s.Elite = Math.Max(s.Elite, calm + 4);
+                s.RegularMutant = Math.Max(s.RegularMutant, calm + 5);
                 s.MoreMutants = Math.Max(s.MoreMutants, s.RegularMutant + 1);
-                // The first boss waves come without a giant (user 2026-12-11: it broke the gates too easily), at least the
-                // first two; the mutant after the giant.
-                s.BossGiant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.30f, s.FirstBoss), s.FirstBoss + 2 * s.BossEvery));
+                // The first boss wave after the calm days too, on the bosses' rhythm (at F = 100: day 20, before day 10).
+                while (s.FirstBoss < calm) s.FirstBoss += s.BossEvery;
+                // The first boss wave comes without a giant (user 2026-12-11: it broke the gates too easily; before the calm
+                // days the first two, when the first came on day 10); the mutant after the giant.
+                s.BossGiant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.30f, s.FirstBoss), s.FirstBoss + s.BossEvery));
                 s.Mutant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.45f, s.FirstBoss), s.BossGiant + s.BossEvery));
                 s.RegularGiant = Math.Max(s.RegularGiant, s.RegularMutant + 1);
                 return s;
@@ -146,10 +158,14 @@ namespace TABMultiplayer.Settlements
             // The boss parts end before the final day: an event without an end counts as finished once it has come
             // (ZXLevelEvent.Finished), and the minimap's next-swarm day then showed the final day (user 2026-12-11).
             int BossTimes(int fromDay) => BossRepetitions(fromDay * Day, bossEvery * Day, f);
+            // The regular wave: its first size until the calm days end (user 2026-12-12), then growing to MaxGrowth more by
+            // the final day. Two events of the same name (GameEnd and DevMode take the one still to come).
+            int calm = HungerRules.CalmDays;
+            string[] regular = { "ZombieWeakA( 4 )", "ZombieWeakB( 3 )", "ZombieWeakC( 3 )", "ZombieWorkerA( 2 )", "ZombieWorkerB( 2 )" };
             return new[]
             {
-                new Wave(RegularWave, FirstWaveDay * Day, every, Grow(3f, FirstWaveDay, every), 3f, Notice.Announced,
-                         "ZombieWeakA( 4 )", "ZombieWeakB( 3 )", "ZombieWeakC( 3 )", "ZombieWorkerA( 2 )", "ZombieWorkerB( 2 )"),
+                new Wave(RegularWave, FirstWaveDay * Day, every, 0f, 0f, Notice.Announced, regular) { Repetitions = (calm - FirstWaveDay) * Day / every },
+                new Wave(RegularWave, calm * Day, every, Grow(3f, calm, every), 3f, Notice.Announced, regular),
                 new Wave("Zombie wave: soldiers", soldiers * Day, every, Grow(3f, soldiers, every), 3f, Notice.Silent,
                          "ZombieMediumA( 2 )", "ZombieMediumB( 2 )", "ZombieDressedA( 2 )"),
                 new Wave("Zombie wave: strong", strong * Day, every, Grow(3f, strong, every), 3f, Notice.Silent, "ZombieStrongA( 1-2 )", "ZombieHarpy( 1-2 )"),
