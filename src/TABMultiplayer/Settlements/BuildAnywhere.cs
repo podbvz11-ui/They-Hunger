@@ -15,12 +15,19 @@ namespace TABMultiplayer.Settlements
     ///    diagonal rule (DisableDiagonalBuilding). The terrain, energy and resource-area rules stay;
     ///  - Structure.CanBeBuiltAtCell (the ghost only; the order never checks it): the free cells a building wants around
     ///    it (ReasonFreeAccess, ReasonBlockAccess), the distance to oil (ReasonTooCloseToOil) and the enemies near
-    ///    (ReasonEnemies) no longer refuse. These are its last checks, so a refusal with one of their reasons means
-    ///    every earlier check (terrain, walls three rows deep) passed.
-    /// Simulation: Founding.Enabled is the same on every PC, so every PC accepts the same build orders.
+    ///    (ReasonEnemies) no longer refuse; nor do walls more than three rows deep (ReasonThreeWallRows) and gates in a
+    ///    thick wall (ReasonToomanyWalls; user 2026-12-12: "벽을 3렬까지밖에 짓지 못하는 제한을 풀어줘"). These are its last
+    ///    checks (the wall rows come right before the free cells, oil, access and enemies, all allowed too), so a
+    ///    refusal with one of their reasons means every earlier check (terrain, energy) passed;
+    ///  - Destroy.IsEnabledFor: buildings are demolished with zombies near too (user 2026-12-12: "주변에 적이 있어도 건물을
+    ///    부술수 있게"); the game refuses with enemies within 4 cells (Structure.HasNearEnemies), as for repairs.
+    /// Simulation: Founding.Enabled is the same on every PC, so every PC accepts the same build and demolish orders.
     /// </summary>
     internal static class BuildAnywhere
     {
+        /// <summary>Test only (StrongholdEnergy.Test, one logic tick): the game's own wall-row and demolish rules, to show what they refuse.</summary>
+        internal static bool TestGameRules;
+
         public static int Margin(int margin) => Founding.Enabled ? 0 : margin;
 
         public static bool Diagonal(bool disabled) => !Founding.Enabled && disabled;
@@ -58,11 +65,11 @@ namespace TABMultiplayer.Settlements
             [HarmonyPostfix]
             private static void Postfix(ref bool __result)
             {
-                if (__result || !Founding.Enabled) return;
+                if (__result || !Founding.Enabled || TestGameRules) return;
                 if (_allowed == null)
                 {
                     _allowed = new HashSet<string>();
-                    foreach (string id in new[] { "ReasonFreeAccess", "ReasonBlockAccess", "ReasonTooCloseToOil", "ReasonEnemies" })
+                    foreach (string id in new[] { "ReasonFreeAccess", "ReasonBlockAccess", "ReasonTooCloseToOil", "ReasonEnemies", "ReasonThreeWallRows", "ReasonToomanyWalls" })
                     {
                         try { _allowed.Add(string.Format(ZXEntity.W(id))); } catch { }
                     }
@@ -73,5 +80,26 @@ namespace TABMultiplayer.Settlements
                 ZXEntity.MessageForCannotBuildInCurrentCell = null;
             }
         }
+
+        /// <summary>Demolish with enemies near (see the class): Destroy.IsEnabledFor's HasNearEnemies read, in a They Hunger game.</summary>
+        [HarmonyPatch(typeof(ZX.Commands.Destroy), nameof(ZX.Commands.Destroy.IsEnabledFor))]
+        private static class DemolishPatch
+        {
+            [HarmonyTranspiler]
+            private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            {
+                MethodInfo getter = AccessTools.PropertyGetter(typeof(Structure), nameof(Structure.HasNearEnemies));
+                MethodInfo ours = AccessTools.Method(typeof(BuildAnywhere), nameof(NearEnemiesStopDemolish));
+                int n = 0;
+                foreach (CodeInstruction ci in instructions)
+                {
+                    if (ci.Calls(getter)) { ci.opcode = OpCodes.Call; ci.operand = ours; n++; }
+                    yield return ci;
+                }
+                Log.Info("BuildAnywhere: " + n + " near-enemies check(s) in Destroy.IsEnabledFor replaced");
+            }
+        }
+
+        public static bool NearEnemiesStopDemolish(Structure s) => (!Founding.Enabled || TestGameRules) && s.HasNearEnemies;
     }
 }
