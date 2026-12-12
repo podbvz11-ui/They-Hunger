@@ -140,6 +140,7 @@ namespace TABMultiplayer.UI
             "· 최종 웨이브: " + final + "일\n" +
             "· 웨이브 규모와 좀비 체력은 첫 웨이브(" + HungerRules.GrowthFromDay + "일)부터 늘어납니다. 강한 좀비 종류는 " + HungerRules.SpecialsFromDay + "일부터 섞입니다.\n" +
             "· 좀비 체력: " + (tough == 0 ? "게임 그대로" : WallLevels.ToughEveryDays + "일마다 오르고 오름폭도 점점 커집니다 (30일 " + HungerRules.ToughAt(30, tough, final) + "%, 최종일 " + HungerRules.ToughAt(final, tough, final) + "%)") + "\n" +
+            "· 좀비 공격력: " + HungerRules.AttackFromDay + "일부터 " + HungerRules.AttackEveryHours + "시간마다 +" + HungerRules.AttackStepPercent + "% (최종일 +" + HungerRules.ZombieAttackOnDay(final) + "%)\n" +
             "· 웨이브 규모: x" + (waves / 100f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + (HungerRules.EarlyText(final, tough, waves) == "" ? "" : "\n· " + HungerRules.EarlyText(final, tough, waves)) +
             "\n\n# 단축키\n" +
             "· F1: 이 창   · Enter: 채팅   · Alt + 클릭: 지도에 위치 표시(핑)\n" +
@@ -164,6 +165,8 @@ namespace TABMultiplayer.UI
                    "· " + GameEnd.HoldHours + "시간을 더 버티면 게임이 끝나고 결과 표가 나옵니다." +
                    "\n\n# 좀비 체력과 규모\n" +
                    "· 좀비 체력: " + (tough == 0 ? "게임 그대로" : WallLevels.ToughEveryDays + "일마다 오르고 오름폭도 점점 커집니다 (30일 " + HungerRules.ToughAt(30, tough, final) + "%, 최종일 " + HungerRules.ToughAt(final, tough, final) + "%)") + ". 화면 위 웨이브 줄과 좀비 정보 창에 오늘 값이 나옵니다.\n" +
+                   "· 좀비 공격력: " + HungerRules.AttackFromDay + "일부터 " + HungerRules.AttackEveryHours + "시간마다 +" + HungerRules.AttackStepPercent + "%씩 오릅니다 (30일 +"
+                   + HungerRules.ZombieAttackOnDay(30) + "%, 50일 +" + HungerRules.ZombieAttackOnDay(50) + "%, 최종일 +" + HungerRules.ZombieAttackOnDay(final) + "%). 벽을 강화하고 수리만 해서는 끝까지 버틸 수 없습니다.\n" +
                    "· 웨이브 규모 x" + (waves / 100f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + ": 모든 웨이브의 좀비 수에 곱합니다.\n" +
                    (HungerRules.EarlyText(final, tough, waves) == "" ? "" : "· " + HungerRules.EarlyText(final, tough, waves) + "\n") +
                    "· 화면 위 웨이브 줄: 다음 웨이브까지 남은 시간, 다음 보스 웨이브, 최종 웨이브 날짜.";

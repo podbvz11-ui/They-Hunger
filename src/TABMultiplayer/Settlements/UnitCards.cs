@@ -321,7 +321,7 @@ namespace TABMultiplayer.Settlements
         private static class AttackPatch
         {
             [HarmonyPrefix]
-            private static void Prefix(ZXEntity actor, ref int damage)
+            private static void Prefix(ZXEntity actor, ZXEntity zxEntity, ref int damage)
             {
                 if (damage <= 0 || _bonus.Count == 0 || !Founding.Enabled) return;
                 int bonus = BonusOf(actor, Stat.Attack);
@@ -331,6 +331,7 @@ namespace TABMultiplayer.Settlements
                 if (TestWatch != 0 && actor != null && actor.ID == TestWatch && _testDamageLogs < 3)
                 {
                     _testDamageLogs++;
+                    WallLevels._testBlowTarget = zxEntity?.ID ?? 0; // what the target really loses is logged too
                     Log.Info("UnitCards test: attack of " + actor.Template?.Name + " #" + actor.ID + " (+" + bonus + "%): damage " + was + " -> " + damage);
                 }
             }
@@ -674,7 +675,16 @@ namespace TABMultiplayer.Settlements
                 // Reroll and later in the window's own button row, below the content.
                 w.AddButton(ZXWindow.TButtonPosition.Left, "리롤", null, DXKeys.None, -30).Activated += _ => Submit(Reroll, key);
                 w.AddButton(ZXWindow.TButtonPosition.Right, "나중에", null, DXKeys.Escape, -120).Activated += _ => CloseWindow();
+                var speed = DXGame.Current.GameSpeed;
                 w.Show(null, ZXWindowAnimationType.Blend);
+                // A window pauses a game of one (ZXWindow.Show; a session never pauses): then the reroll's order waited
+                // for the window to close and showed only after a pick (user 2026-12-13). The game goes on, as in a session;
+                // unpausing sets the speed back to 1: the chosen one again.
+                if (!w._WasPaused && ZXGame.get_Current()?.Paused == true)
+                {
+                    ZXGame.get_Current().Paused = false;
+                    DXGame.Current.GameSpeed = speed;
+                }
                 Log.Info("UnitCards: card window " + (int)w.Width + "x" + (int)w.Height + " on screen " + (int)DXScene.ScreenArea.Width + "x" + (int)DXScene.ScreenArea.Height
                     + ", content " + (int)w.OContent.Width + "x" + (int)w.OContent.Height + " for " + (int)need + "x" + (int)(note.Bottom - Math.Max(0f, spare)));
                 _window = w;

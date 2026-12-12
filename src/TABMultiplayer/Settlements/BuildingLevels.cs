@@ -78,6 +78,7 @@ namespace TABMultiplayer.Settlements
             _testUnitSent = 0;
             _testDoorWall = null;
             _testDoorShown = false;
+            GenerationTestPatch.Reset();
         }
 
         public static double Factor(int level) => 1 + LevelStep * (Math.Max(1, level) - 1);
@@ -697,7 +698,16 @@ namespace TABMultiplayer.Settlements
             if (t % 30 == 0 && t <= 450) Report("t+" + t);
             if (t == 300) StartUpgrade();
             if (t == 310) { CBuildable b = Current().GetComponent<CBuildable>(); if (b != null) b.BuildingFactor = 0.99f; }
-            if (t == 600) { WallTest(); UnitTest(); UnitCards.Test(_testUnit); }
+            if (t == 600)
+            {
+                // The zombies' attack as on day 50 (+71 %, in the test +50 %): the blows of the zombies below are logged
+                // with what their target really loses (user 2026-12-13: applied to the units, not only shown).
+                WallLevels.TestZombieAttack = 50;
+                WallLevels.TestZombieLogs = 4;
+                WallTest();
+                UnitTest();
+                UnitCards.Test(_testUnit);
+            }
             if (t > 600 && t <= 900 && t % 60 == 0) WallReport("t+" + t);
         }
 
@@ -892,6 +902,49 @@ namespace TABMultiplayer.Settlements
                                             + "; " + string.Join(", ", _testOthers.Select(o => o.Template?.Name + " #" + o.ID + " at " + o.Cell)));
             }
             finally { if (Settlements.Active) { Settlements.Swap(back); Economy.Ensure(backEconomy); } }
+        }
+
+        /// <summary>
+        /// Test: what a test building's resource generation really adds to its settlement's stock (CResourceGenerator,
+        /// every 28 s, with the entity's own settlement loaded) next to the supply its panel and the top bar show (user
+        /// 2026-12-13: the levels must count, not only show). The Command Center adds the settlement's gold income.
+        /// </summary>
+        [HarmonyPatch(typeof(CResourceGenerator), nameof(CResourceGenerator.Entity_EventOnUpdate))]
+        private static class GenerationTestPatch
+        {
+            private static int _logs;
+
+            private static bool Watched(CResourceGenerator g) =>
+                g?.Entity is Building b && (b == _testCc || b == _test || _testOthers.Contains(b));
+
+            [HarmonyPrefix]
+            private static void Prefix(CResourceGenerator __instance, out long[] __state)
+            {
+                __state = null;
+                if (_test == null || _logs >= 20 || !Watched(__instance)) return;
+                ZXLevelState st = ZXLevelState.get_Current();
+                if (st != null) __state = new long[] { st.Wood, st.Stone, st.Iron, st.Oil, st.Gold };
+            }
+
+            [HarmonyPostfix]
+            private static void Postfix(CResourceGenerator __instance, long[] __state)
+            {
+                if (__state == null) return;
+                ZXLevelState st = ZXLevelState.get_Current();
+                if (st == null) return;
+                long[] now = { st.Wood, st.Stone, st.Iron, st.Oil, st.Gold };
+                if (now.SequenceEqual(__state)) return;
+                _logs++;
+                var b = (Building)__instance.Entity;
+                string[] names = { "wood", "stone", "iron", "oil", "gold" };
+                int[] supply = { b.TotalWoodSupply, b.TotalStoneSupply, b.TotalIronSupply, b.TotalOilSupply, b is CommandCenter ? st.GoldGeneratedByCommandCenter : b.TotalGoldSupply };
+                Log.Info("BuildingLevels test: " + b.Template?.Name + " #" + b.ID + " level " + LevelOf(b) + " generated at tick " + DeterministicClock.Ticks + ": "
+                         + string.Join(", ", Enumerable.Range(0, 5).Where(i => now[i] != __state[i] || supply[i] != 0)
+                             .Select(i => names[i] + " +" + (now[i] - __state[i]) + " (" + (b is CommandCenter && i == 4 ? "income " : "supply ") + supply[i] + ")"))
+                         + " | top bar income wood " + st.WoodProduction + " stone " + st.StoneProduction + " gold " + st.GoldProduction);
+            }
+
+            internal static void Reset() => _logs = 0;
         }
 
         private static Structure Current()
