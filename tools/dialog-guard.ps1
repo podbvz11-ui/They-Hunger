@@ -2,14 +2,15 @@
 # the user kept finding them and had to answer them). Dot-source it for the functions:
 #   . (Join-Path $PSScriptRoot "dialog-guard.ps1")
 #   Invoke-DialogGuard          answers every open dialog once, returns "ANSWERED <button>: <title> | <text>" lines
-#   Start-DialogGuard $log      the same every 0.7 s in a hidden process until this script ends, lines appended to $log
+#   Start-DialogGuard $log      the same every 0.7 s in a hidden process (dialog-watch.ps1) until this script ends,
+#                               lines appended to $log
 #   Clear-LoaderCrashFlag $dir  the loader's "the game did not exit normally" flag back to true (tests end games by killing)
 #
 # The answer, by button id, so it works in every Windows language (a Korean Windows does not label them Yes/No):
 #   No when there is one: the mod loader's "the game did not shut down normally, disable all mods?" (Yes disables
 #   every mod!) and its other questions keep the settings as they are; else OK, else Cancel, else the window is closed.
-param([switch]$Watch, [int]$ParentPid = 0, [string]$LogFile = "")
-$script:DialogGuardScript = $MyInvocation.MyCommand.Path
+# No param block: dot-sourced, it would set the caller's variables (run-tests has its own $watch).
+$script:DialogGuardWatcher = Join-Path $PSScriptRoot "dialog-watch.ps1"
 
 if (-not ("TabMp.DialogGuard" -as [type])) {
     Add-Type -TypeDefinition @'
@@ -74,7 +75,7 @@ function Invoke-DialogGuard {
 
 function Start-DialogGuard([string]$Log) {
     Start-Process powershell -WindowStyle Hidden -PassThru -ArgumentList @(
-        "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$script:DialogGuardScript`"", "-Watch", "-ParentPid", $PID, "-LogFile", "`"$Log`"")
+        "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$script:DialogGuardWatcher`"", "-ParentPid", $PID, "-LogFile", "`"$Log`"")
 }
 
 function Clear-LoaderCrashFlag([string]$Dir) {
@@ -83,15 +84,5 @@ function Clear-LoaderCrashFlag([string]$Dir) {
     $json = [IO.File]::ReadAllText($cfg)
     if ($json -match '"LastGameExitedNormally"\s*:\s*false') {
         [IO.File]::WriteAllText($cfg, ($json -replace '("LastGameExitedNormally"\s*:\s*)false', '${1}true'))
-    }
-}
-
-if ($Watch) {
-    while (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue) {
-        foreach ($d in Invoke-DialogGuard) {
-            $line = "{0:HH:mm:ss} {1}" -f (Get-Date), $d
-            if ($LogFile) { Add-Content -Path $LogFile -Value $line -Encoding UTF8 } else { Write-Host $line }
-        }
-        Start-Sleep -Milliseconds 700
     }
 }
