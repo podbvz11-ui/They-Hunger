@@ -115,9 +115,11 @@ namespace TABMultiplayer.Settlements
                 s.MoreMutants = Math.Max(s.MoreMutants, s.RegularMutant + 1);
                 // The first boss wave stays on day 10 (at F = 100; user 2026-12-12 evening: "10일 보스웨이브도 다시 추가";
                 // for a while it waited for day 20). The first two come without a giant (user 2026-12-11: it broke the
-                // gates too easily); the mutant after the giant.
-                s.BossGiant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.30f, s.FirstBoss), s.FirstBoss + 2 * s.BossEvery));
-                s.Mutant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.45f, s.FirstBoss), s.BossGiant + s.BossEvery));
+                // gates too easily). Then the mutants, and the giants a boss later, both from then on (user 2026-12-12
+                // evening: "변이체 보스를 30일로 거대좀비를 40일로 ... 40일부터는 변이체와 거대좀비가 같이"; before: giants from 30 %
+                // of F, mutants from 45 %).
+                s.Mutant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.30f, s.FirstBoss), s.FirstBoss + 2 * s.BossEvery));
+                s.BossGiant = s.BossDay(Math.Max(HungerRules.DayAt(f, 0.40f, s.FirstBoss), s.Mutant + s.BossEvery));
                 s.RegularGiant = Math.Max(s.RegularGiant, s.RegularMutant + 1);
                 return s;
             }
@@ -135,9 +137,9 @@ namespace TABMultiplayer.Settlements
         ///    from 30 %, the specials growing to the final day (at F = 100: days 8, 10, 12, 15, 18, 20, 20, 25, 30; user
         ///    2026-12-11 evening: the middle of the game was too easy; 2026-12-12: the specials earlier and more of them);
         ///  - the boss wave: every F / 10 days (at least 5, the first never before day 10) with the countdown: a horde of
-        ///    elite and colonist zombies; a giant joins it from 30 % of F but never in the first two (user 2026-12-11: early
-        ///    giants broke the gates too easily), two giants and more each time, mutants from 45 % (at F = 100: bosses from
-        ///    day 10, giants 30, mutants 50); the boss parts end before the final day;
+        ///    elite and colonist zombies; mutants join it from 30 % of F but never in the first two (user 2026-12-11: early
+        ///    big ones broke the gates too easily), giants from 40 %, two and more each time, both from then on (at F = 100:
+        ///    bosses from day 10, mutants 30, giants 40); the boss parts end before the final day;
         ///  - number: the wave's parts grow evenly to MaxGrowth more by day F (the wave 4 × its first count), the bosses
         ///    by half their first count each time;
         ///  - life: HungerRules.ToughPerDay (WallLevels.ZombiePercent).
