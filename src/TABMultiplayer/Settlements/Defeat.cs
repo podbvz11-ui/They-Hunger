@@ -260,13 +260,15 @@ namespace TABMultiplayer.Settlements
             Log.Info("Settlements: start armies from their Command Center: " + string.Join("; ", parts));
         }
 
-        /// <summary>Test (TestWaveAtTick, logic thread, every PC): the first wave that has not come yet comes now.</summary>
+        /// <summary>Test (TestWaveAtTick, logic thread, every PC): the first wave that has not come yet comes now
+        /// (TestWaveCount: that many of them, the late-game pile of zombies at the walls in one go).</summary>
         private static void TestWaveNow()
         {
             ZXLevelState st = ZXLevelState.get_Current();
             // The earliest wave that has not come yet.
             bool skull = Determinism.DeterminismTest.CurrentConfig?.TestWaveSkull == true; // a wave with a minimap skull
-            foreach (ZX.GameSystems.ZXLevelEvent ev in st.LevelEvents.Where(e => e != null && !string.IsNullOrEmpty(e._Generators) && e.NTimesTriggered == 0 && (!skull || (e.ShowMiniMapIndicator && !e.FinalSwarm))).OrderBy(e => (Determinism.DeterminismTest.CurrentConfig?.TestWaveLast == true ? -1 : 1) * e._StartTimeH))
+            int count = Math.Max(1, Determinism.DeterminismTest.CurrentConfig?.TestWaveCount ?? 1), brought = 0;
+            foreach (ZX.GameSystems.ZXLevelEvent ev in st.LevelEvents.Where(e => e != null && !string.IsNullOrEmpty(e._Generators) && e.NTimesTriggered == 0 && (!skull || (e.ShowMiniMapIndicator && !e.FinalSwarm))).OrderBy(e => (Determinism.DeterminismTest.CurrentConfig?.TestWaveLast == true ? -1 : 1) * e._StartTimeH).ToList())
             {
                 int now = (int)st.ColonyHours;
                 ev._StartTimeH = now;
@@ -274,9 +276,9 @@ namespace TABMultiplayer.Settlements
                 ev._TimeToNotifyInAdvanceH = 0;
                 ev._GameTimeRandomOffsetH = 0;
                 Log.Info("Settlements: test brings the wave '" + ev + "' forward to hour " + now);
-                return;
+                if (++brought >= count) return;
             }
-            Log.Info("Settlements: test found no wave to bring forward");
+            if (brought == 0) Log.Info("Settlements: test found no wave to bring forward");
         }
         [HarmonyPatch(typeof(ZXSystem_GameLevel), nameof(ZXSystem_GameLevel.EndGame))]
         private static class EndGamePatch
