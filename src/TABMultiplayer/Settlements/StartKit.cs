@@ -46,53 +46,89 @@ namespace TABMultiplayer.Settlements
                 if (u is Human h && h.CanBeVeteran) h.IsVeteran = true;
                 made.Add("#" + u.ID + " " + p + (u is Human v && v.IsVeteran ? " veteran" : ""));
             }
-            List<string> walls = EntranceWallsFor(cc, room);
+            var notes = new List<string>();
+            List<string> walls = EntranceWallsFor(cc, room, s, notes);
             Log.Info("StartKit: settlement " + s + " gets " + Gold + " gold, " + Stone + " stone (now " + (st?.Stone ?? 0) + "), " + made.Count + " rangers (" + string.Join(", ", made) + ") and "
-                     + walls.Count + " stone walls at the entrance (" + string.Join(", ", walls) + ")");
+                     + walls.Count + " stone walls at the entrance (" + string.Join(", ", walls) + ")" + (notes.Count > 0 ? "; " + string.Join(", ", notes) : ""));
+            List<Point> doors = Founding.EntranceCellsOf(cc.Cell);
+            if (doors.Count > 0)
+                Log.Info("StartKit: entrance of settlement " + s + " (" + string.Join(" ", doors.Select(d => d.X + "," + d.Y)) + "): "
+                         + Founding.CellMap(new Point(doors.Sum(d => d.X) / doors.Count, doors.Sum(d => d.Y) / doors.Count), 6, Founding.StrongholdAt(cc.Cell)));
         }
 
         /// <summary>
-        /// Stone walls on the stronghold's entrance: every entrance cell (the room's cells next to a corridor, at most
-        /// FixedMapGame.MaxEntranceCells wide each), so the way in is shut whatever its width; then further rows on the
-        /// room's side of them (each row the room cells next to the one before, nearest the entrance's middle first) until
-        /// at least <see cref="EntranceWalls"/> walls stand. A cell that is taken or blocked is skipped and the next one
-        /// tried, so the count is reached. The walls stand finished, the settlement's own (its context). A fixed order:
-        /// the same on every PC.
+        /// Stone walls on the stronghold's entrance, in whole rows the shape of the entrance (user 2026-12-12: no gap
+        /// between the cliffs, no wall sticking out): the first row is every entrance cell (the room's cells next to a
+        /// corridor, at most FixedMapGame.MaxEntranceCells wide), so the way in is shut whatever its width; each further row
+        /// is the one before moved a cell into the room, until at least <see cref="EntranceWalls"/> walls are planned (a
+        /// row is never cut short). A unit standing on a planned cell is moved first: the settlement's own into the room
+        /// next to the Command Center, any other out to the corridor. The walls stand finished, the settlement's own (its
+        /// context). A fixed order: the same on every PC.
         /// </summary>
-        private static List<string> EntranceWallsFor(CommandCenter cc, HashSet<Point> room)
+        private static List<string> EntranceWallsFor(CommandCenter cc, HashSet<Point> room, int s, List<string> notes)
         {
             var made = new List<string>();
-            List<Point> doors = Founding.EntranceCellsOf(cc.Cell);
+            List<Point> doors = Founding.EntranceCellsOf(cc.Cell).OrderBy(p => p.X).ThenBy(p => p.Y).ToList();
             if (doors.Count == 0) return made;
-            DXEntityTemplate wall = EntityTemplates.Buildings.get_WallStone();
-            bool Place(Point p)
+            var doorSet = new HashSet<Point>(doors);
+            // Into the room: the side where the entrance cells have room cells that are not entrance cells (the most of
+            // them; ties in a fixed order).
+            Point[] dirs = { new Point(0, -1), new Point(0, 1), new Point(-1, 0), new Point(1, 0) };
+            Point inward = dirs.OrderByDescending(d => doors.Count(p => room.Contains(new Point(p.X + d.X, p.Y + d.Y)) && !doorSet.Contains(new Point(p.X + d.X, p.Y + d.Y))))
+                               .First();
+            var plan = new List<Point>(doors);
+            List<Point> row = doors;
+            for (int depth = 1; depth < 8 && plan.Count < EntranceWalls; depth++)
             {
-                if (!DXWorldGrid.ExistCell(p) || DXWorldGrid.EntitiesAtCell(p.X, p.Y, uint.MaxValue).Count > 0 || !DXWorldGrid.IsCellAvailable(p, (uint)ZXBlockMask.All)) return false;
-                if (!(wall.CreateInstance() is Structure w)) return false;
+                row = row.Select(p => new Point(p.X + inward.X, p.Y + inward.Y)).Where(room.Contains).ToList();
+                if (row.Count == 0) break;
+                plan.AddRange(row);
+            }
+            var planned = new HashSet<Point>(plan);
+            // Units in the way: own ones inside, by the Command Center; others outside, past the entrance.
+            IEnumerator<Point> inside = FreeCellsAround(cc, room).Where(q => !planned.Contains(q)).GetEnumerator();
+            foreach (Point p in plan)
+            {
+                if (!DXWorldGrid.ExistCell(p)) continue;
+                foreach (DXEntity e in DXWorldGrid.EntitiesAtCell(p.X, p.Y, uint.MaxValue).OfType<Unit>().OrderBy(e => e.ID).ToList())
+                {
+                    bool own = Settlements.Active ? Settlements.OwnerOf(e) == s : e is ZXEntity z && z.Team == ZXTeamType.Player;
+                    Point? to = null;
+                    if (own) { if (inside.MoveNext()) to = inside.Current; }
+                    else
+                        for (int k = 1; k <= 12 && to == null; k++)
+                        {
+                            var q = new Point(p.X - inward.X * k, p.Y - inward.Y * k);
+                            if (DXWorldGrid.ExistCell(q) && !room.Contains(q) && DXWorldGrid.EntitiesAtCell(q.X, q.Y, uint.MaxValue).Count == 0
+                                && DXWorldGrid.IsCellAvailable(q, (uint)ZXBlockMask.All)) to = q;
+                        }
+                    if (to == null) continue;
+                    Move((Unit)e, to.Value);
+                    notes.Add("moved #" + e.ID + " " + (e.Template?.Name ?? "?") + " " + p.X + "," + p.Y + " -> " + to.Value.X + "," + to.Value.Y);
+                }
+            }
+            DXEntityTemplate wall = EntityTemplates.Buildings.get_WallStone();
+            foreach (Point p in plan)
+            {
+                if (!DXWorldGrid.ExistCell(p) || !DXWorldGrid.IsCellAvailable(p, (uint)ZXBlockMask.All)) { notes.Add("blocked " + p.X + "," + p.Y); continue; }
+                var at = DXWorldGrid.EntitiesAtCell(p.X, p.Y, uint.MaxValue);
+                if (at.Count > 0) { notes.Add("taken " + p.X + "," + p.Y + " " + string.Join("/", at.Select(e => e.Template?.Name ?? e.GetType().Name))); continue; }
+                if (!(wall.CreateInstance() is Structure w)) continue;
                 w.Cell = p;
                 w.AddToScene();
                 made.Add(p.X + "," + p.Y);
-                return true;
-            }
-            foreach (Point p in doors.OrderBy(p => p.X).ThenBy(p => p.Y)) Place(p);
-            // Integer centre (x2): no floating point in the order.
-            int mx2 = doors.Sum(p => p.X) * 2 / doors.Count, my2 = doors.Sum(p => p.Y) * 2 / doors.Count;
-            var seen = new HashSet<Point>(doors);
-            List<Point> row = doors;
-            for (int depth = 0; depth < 6 && made.Count < EntranceWalls && row.Count > 0; depth++)
-            {
-                var next = new HashSet<Point>();
-                foreach (Point d in row)
-                    foreach (Point q in new[] { new Point(d.X + 1, d.Y), new Point(d.X - 1, d.Y), new Point(d.X, d.Y + 1), new Point(d.X, d.Y - 1) })
-                        if (room.Contains(q) && seen.Add(q)) next.Add(q);
-                row = next.OrderBy(q => (2 * q.X - mx2) * (2 * q.X - mx2) + (2 * q.Y - my2) * (2 * q.Y - my2)).ThenBy(q => q.X).ThenBy(q => q.Y).ToList();
-                foreach (Point q in row)
-                {
-                    if (made.Count >= EntranceWalls) break;
-                    Place(q);
-                }
             }
             return made;
+        }
+
+        /// <summary>A unit to the middle of a cell at once, as the game's sewer gates move units (body and entity), and
+        /// stopped.</summary>
+        private static void Move(Unit u, Point cell)
+        {
+            PointF pos = DXWorldGrid.PointFromCell_Center(cell);
+            if (u.Body != null) u.Body.TeleportTo(pos);
+            else { u.Position = pos; u.LastPosition = pos; }
+            u.get_CMovable()?.StopMovement();
         }
 
         /// <summary>The cells of the stronghold the Command Center stands in (empty when it is in none).</summary>
@@ -115,7 +151,8 @@ namespace TABMultiplayer.Settlements
                         if (x > a.Left - r && x < a.Right + r - 1 && y > a.Top - r && y < a.Bottom + r - 1) continue; // only the ring's edge
                         var p = new Point(x, y);
                         if (room.Count > 0 && !room.Contains(p)) continue;
-                        if (!DXWorldGrid.ExistCell(p) || used.Contains(p) || !DXWorldGrid.IsCellAvailable(p, (uint)ZXBlockMask.All)) continue;
+                        if (!DXWorldGrid.ExistCell(p) || used.Contains(p) || !DXWorldGrid.IsCellAvailable(p, (uint)ZXBlockMask.All)
+                            || DXWorldGrid.EntitiesAtCell(p.X, p.Y, uint.MaxValue).Count > 0) continue;
                         for (int dx = -1; dx <= 1; dx++)
                             for (int dy = -1; dy <= 1; dy++)
                                 used.Add(new Point(x + dx, y + dy));
