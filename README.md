@@ -18,7 +18,30 @@
 - 가운데 좀비 기지에서 날이 갈수록 강해지는 웨이브, 살아 있는 본부마다 나눠 공격
 - 스팀 초대, LAN, IP로 최대 8인 협동. 혼자 하는 게임도 저장·불러오기 가능
 
-목표: 8인, 벽 강화, 최종 보스
+목표: 벽 강화, 최종 보스
+
+## 설치 (플레이어용)
+
+필요한 것: 스팀판 They Are Billions (1.0.14.29, 스팀 최신 버전).
+
+1. 게임을 끕니다.
+2. 시작 메뉴에서 **PowerShell**을 열고 아래 한 줄을 붙여 넣은 뒤 Enter를 누릅니다(관리자 권한은 보통 필요 없습니다).
+   ```powershell
+   irm https://raw.githubusercontent.com/podbvz11-ui/They-Hunger/main/install.ps1 | iex
+   ```
+3. 스팀으로 게임을 켜면 메인 메뉴 구석에 "They Hunger 빌드 …"가 보이고, **THEY HUNGER** 메뉴가 생깁니다.
+
+설치 스크립트가 하는 일: 스팀 라이브러리에서 게임 폴더를 찾고, 모드 로더 [TABModLoader 1.1.9](https://codeberg.org/JKstring/TABModLoader)를
+내려받아 해시를 확인한 뒤 원래 게임 실행 파일을 `TheyAreBillions.original.exe`로 보관하고 로더로 바꿉니다.
+그다음 최신 모드를 `Mods\TheyHunger`에 설치합니다. 이후에는 게임을 켤 때마다 모드가 스스로 업데이트됩니다.
+
+- 게임이 다른 곳에 있어 찾지 못하면: 스크립트를 내려받아
+  `powershell -ExecutionPolicy Bypass -File install.ps1 -GameDir "D:\게임 폴더\They Are Billions"`
+- 제거(원래 실행 파일 복원, 모드 삭제):
+  ```powershell
+  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/podbvz11-ui/They-Hunger/main/install.ps1))) -Uninstall
+  ```
+- 함께 플레이하는 사람은 모두 같은 빌드여야 합니다. 자동 업데이트가 맞춰 주지만, 다르면 로비에 들어갈 수 없습니다.
 
 ## 맵 출처
 
