@@ -166,7 +166,7 @@ namespace TABMultiplayer.UI
                    "\n\n# 좀비 체력과 규모\n" +
                    "· 좀비 체력: " + (tough == 0 ? "게임 그대로" : WallLevels.ToughEveryDays + "일마다 오르고 오름폭도 점점 커집니다 (30일 " + HungerRules.ToughAt(30, tough, final) + "%, 최종일 " + HungerRules.ToughAt(final, tough, final) + "%)") + ". 화면 위 웨이브 줄과 좀비 정보 창에 오늘 값이 나옵니다.\n" +
                    "· 좀비 공격력: " + HungerRules.AttackFromDay + "일부터 " + HungerRules.AttackEveryHours + "시간마다 +" + HungerRules.AttackStepPercent + "%씩 오릅니다 (30일 +"
-                   + HungerRules.ZombieAttackOnDay(30) + "%, 50일 +" + HungerRules.ZombieAttackOnDay(50) + "%, 최종일 +" + HungerRules.ZombieAttackOnDay(final) + "%). 벽을 강화하고 수리만 해서는 끝까지 버틸 수 없습니다.\n" +
+                   + HungerRules.ZombieAttackOnDay(30) + "%, 50일 +" + HungerRules.ZombieAttackOnDay(50) + "%, 최종일 +" + HungerRules.ZombieAttackOnDay(final) + "%). 벽을 강화하는 것만으로는 끝까지 버틸 수 없습니다.\n" +
                    "· 웨이브 규모 x" + (waves / 100f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + ": 모든 웨이브의 좀비 수에 곱합니다.\n" +
                    (HungerRules.EarlyText(final, tough, waves) == "" ? "" : "· " + HungerRules.EarlyText(final, tough, waves) + "\n") +
                    "· 화면 위 웨이브 줄: 다음 웨이브까지 남은 시간, 다음 보스 웨이브, 최종 웨이브 날짜.";
@@ -189,8 +189,10 @@ namespace TABMultiplayer.UI
             "· 레벨마다 생산 +40% (3레벨 x1.8, 6레벨 x3). 레벨에 끝이 없습니다. 선택 정보 창에 레벨과 늘어난 값이 나옵니다.\n" +
             "· 비용: 건설비 x 지금 레벨 (석유는 그 1/5). 건물이나 유닛 수가 늘어도 비용은 같습니다. 텐트 레벨이 오르면 일꾼과 금이 늘어납니다. 레벨업과 강화는 식량을 더 먹지 않습니다." +
             "\n\n# 벽 강화\n" +
-            "· 본부의 벽 강화 버튼. 단계마다 벽과 성문의 내구도, 수리 속도 +40%.\n" +
-            "· 좀비가 옆에 있어도 수리할 수 있습니다." +
+            "· 본부의 벽 강화 버튼. 단계마다 벽과 성문의 내구도 +40%.\n" +
+            "· 벽과 성문은 " + WallRules.HealEveryTicks / WallRules.TicksPerSecond + "초마다 저절로 내구도가 가득 찹니다. 대신 직접 수리할 수 없습니다.\n" +
+            "· 좀비에게 부서진 벽 자리에는 " + WallRules.BlockTicks / WallRules.TicksPerSecond + "초 동안 아무것도 지을 수 없습니다.\n" +
+            "· 다른 건물은 좀비가 옆에 있어도 수리할 수 있습니다." +
             "\n\n# 유닛 카드\n" +
             "· 본부를 선택하면 카드 뽑기 버튼이 있습니다. 카드 3장 중 하나를 고르면 그 유닛 종류(레인저, 군인, 저격수, 루시퍼, 타나토스, 타이탄, 돌연변이)가 정착지 전체에서 강해집니다.\n" +
             "· 능력치: 공격력, 공격 속도, 사거리(드물게, 종류마다 최대 +" + UnitCards.RangeCap + "%). 어떤 유닛이 나올지는 운입니다.\n" +

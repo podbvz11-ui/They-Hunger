@@ -119,7 +119,7 @@ namespace TABMultiplayer.Settlements
             lock (Gate) { Levels[s] = level + 1; Publish(); }
             Log.Info("WallLevels: settlement " + s + "'s walls level " + level + " -> " + (level + 1) + " at tick " + DeterministicClock.Ticks
                      + ": strength and repair " + Percent(level + 1) + "%");
-            tell("벽 강화 " + (level + 1) + "단계: 벽·성문 내구도와 수리 속도 " + Percent(level + 1) + "%", System.Drawing.Color.YellowGreen);
+            tell("벽 강화 " + (level + 1) + "단계: 벽·성문 내구도 " + Percent(level + 1) + "%", System.Drawing.Color.YellowGreen);
         }
 
         // ---------------- sidecar ("wlevel <settlement> <level>") ----------------

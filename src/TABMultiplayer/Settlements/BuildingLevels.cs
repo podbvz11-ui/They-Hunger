@@ -65,6 +65,7 @@ namespace TABMultiplayer.Settlements
         {
             lock (Gate) { Levels.Clear(); OldLevels.Clear(); }
             WallLevels.Clear();
+            WallRules.Clear();
             UnitLevels.Clear();
             UnitCards.Clear();
             _test = null;
@@ -547,7 +548,7 @@ namespace TABMultiplayer.Settlements
                 o.Level = wl;
                 o.Cost = WallLevels.Cost(wl);
                 o.Title = "벽 강화 " + wl + " → " + (wl + 1) + "단계";
-                o.Description = "모든 벽과 성문\n내구도와 수리 속도 " + WallLevels.Percent(wl) + "% → " + WallLevels.Percent(wl + 1) + "%";
+                o.Description = "모든 벽과 성문\n내구도 " + WallLevels.Percent(wl) + "% → " + WallLevels.Percent(wl + 1) + "%";
                 o.Key = "walls " + wl + " " + CostText(o.Cost);
                 return o;
             }

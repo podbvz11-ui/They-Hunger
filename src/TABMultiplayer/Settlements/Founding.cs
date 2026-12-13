@@ -525,6 +525,7 @@ namespace TABMultiplayer.Settlements
             }
             if (Enabled) ZombieBase.OnTickEnd(tick);
             if (Enabled) GameEnd.OnTickEnd(tick);
+            if (Enabled) { WallRules.OnTickEnd(tick); WallRules.Test(tick); }
             int houseAt = DeterminismTest.CurrentConfig?.TestHouseUpgradeAtTick ?? 0;
             if (Enabled && houseAt > 0 && tick == houseAt + 250) UnusedContent.Test(tick);
             if (Enabled) BuildingLevels.OnTickEnd(tick, DeterminismTest.CurrentConfig?.TestHouseUpgradeAtTick ?? 0);
