@@ -252,6 +252,9 @@ namespace TABMultiplayer
         /// <summary>Test only (They Hunger map): from this tick each player walks the start unit to the nearest free stronghold and founds the Command Center there.</summary>
         public int TestFoundHqAtTick { get; private set; }
 
+        /// <summary>Test only (They Hunger map): from this tick WallRules.Test damages one of settlement 1's walls and destroys another (heal, no repair, blocked cells).</summary>
+        public int TestWallRulesAtTick { get; private set; }
+
         /// <summary>Test (the play video): TestFoundHqAtTick skips this many strongholds, so the start unit walks farther (0 = the nearest).</summary>
         public int TestFoundHqSkip { get; private set; }
 
@@ -752,6 +755,7 @@ RestoreSaveOnStart =
                 config.TestGiftAtTick = GetInt(values, "TestGiftAtTick", 0);
                 config.TestFoundHqAtTick = GetInt(values, "TestFoundHqAtTick", 0);
                 config.TestFoundHqSkip = Math.Max(0, GetInt(values, "TestFoundHqSkip", 0));
+                config.TestWallRulesAtTick = GetInt(values, "TestWallRulesAtTick", 0);
                 config.TestKillStartUnitAtTick = GetInt(values, "TestKillStartUnitAtTick", 0);
                 config.TestMapImage = GetBool(values, "TestMapImage", false);
                 config.TestRingPercent = GetInt(values, "TestRingPercent", 0);

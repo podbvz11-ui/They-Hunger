@@ -167,7 +167,7 @@ namespace TABMultiplayer.Settlements
                           + "은 " + GrowthFromDay + "일부터 " + RampDays(finalDay) + "일에 걸쳐 서서히 오릅니다"
                           + (waves > DefaultWaves ? " (웨이브 규모 " + GrowthFromDay + "일까지 " + X(WaveAt(GrowthFromDay, waves, finalDay)) + ", " + FullDay(finalDay) + "일부터 " + X(waves) + ")" : "") + ".");
             int wall = WallStartLevel(waves);
-            if (wall > 1) parts.Add("벽이 " + wall + "단계로 시작합니다 (벽·성문 내구도와 수리 속도 " + WallLevels.Percent(wall) + "%).");
+            if (wall > 1) parts.Add("벽이 " + wall + "단계로 시작합니다 (벽·성문 내구도 " + WallLevels.Percent(wall) + "%).");
             return string.Join("\n· ", parts);
         }
 
