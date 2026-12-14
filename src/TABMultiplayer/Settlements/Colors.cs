@@ -17,8 +17,8 @@ namespace TABMultiplayer.Settlements
     ///  - the minimap dots and selection circles of its units and buildings (ZXEntity.MinimapColor);
     ///  - a light tint on its units and buildings (SceneObject.ColorHue), unless the game is using that colour itself
     ///    (e.g. lime for a building being placed);
-    ///  - veterans keep the settlement colour instead of the game's yellow veteran skin, and get a chevron floating
-    ///    above them, as in C&C Generals (user, 2026-12-01).
+    ///  - veterans keep the settlement colour instead of the game's yellow veteran skin. The chevron that floated above
+    ///    them (user 2026-12-01) is gone (user 2026-12-14: "유닛위에 뜨는 화살표 표시 삭제"); the selection panel shows the rank.
     /// </summary>
     internal static class Colors
     {
@@ -35,14 +35,11 @@ namespace TABMultiplayer.Settlements
         };
 
         private static readonly Dictionary<ulong, Color> Applied = new Dictionary<ulong, Color>();
-        private static readonly Dictionary<ulong, DXObject> Chevrons = new Dictionary<ulong, DXObject>();
         private static int _frame;
 
         public static void Reset()
         {
             Applied.Clear();
-            Chevrons.Clear();
-            ChevronSign.Clear();
             Rings.Clear();
             RingColor.Clear();
             RingOwner.Clear();
@@ -75,8 +72,8 @@ namespace TABMultiplayer.Settlements
         }
 
         /// <summary>
-        /// No veteran skin (the game's colour change), in every game: the chevron above the unit shows the rank (user,
-        /// 2026-12-03: "veterans get chevrons, not another colour"; before only in settlement games). Looks only:
+        /// No veteran skin (the game's colour change), in every game (user, 2026-12-03: "not another colour"; the chevrons
+        /// that showed the rank instead were taken off 2026-12-14). Looks only:
         /// UpdateStyle sets nothing but the sprite's shader, saturation and contrast.
         /// </summary>
         [HarmonyPatch(typeof(CVeteranUnit), "UpdateStyle")]
@@ -86,7 +83,7 @@ namespace TABMultiplayer.Settlements
             private static bool Prefix() => false;
         }
 
-        /// <summary>Main thread, before drawing (no logic tick running): tints and chevrons, every 10th frame.</summary>
+        /// <summary>Main thread, before drawing (no logic tick running): tints and rings, every 10th frame.</summary>
         [HarmonyPatch(typeof(DXGame), "RenderFrame")]
         private static class RenderFramePatch
         {
@@ -95,12 +92,7 @@ namespace TABMultiplayer.Settlements
             {
                 if (!Determinism.DeterminismTest.LevelReady) return;
                 if (++_frame % 10 != 0) return;
-                if (!(Settlements.Active || TestAll > 0))
-                {
-                    try { UpdateVeteransOnly(); }
-                    catch (Exception ex) { Log.Error("Veterans: chevrons failed", ex); }
-                    return;
-                }
+                if (!(Settlements.Active || TestAll > 0)) return;
                 try
                 {
                     Update();
@@ -138,12 +130,10 @@ namespace TABMultiplayer.Settlements
                 ApplyColour(e, o, s);
                 CSelectable selectable = e.get_CSelectable();
                 if (selectable?._OSelector != null) selectable._OSelector.ColorHue = MapColor(s); // made before the owner was known
-                UpdateChevron(e, o);
                 UpdateRing(e, o, s);
                 VersusFog.UpdateForeign(e, o);
             }
             foreach (ulong gone in Applied.Keys.Where(id => !seen.Contains(id)).ToList()) Applied.Remove(gone);
-            foreach (ulong gone in Chevrons.Keys.Where(id => !seen.Contains(id)).ToList()) RemoveChevron(gone);
             foreach (ulong gone in Rings.Keys.Where(id => !seen.Contains(id)).ToList()) RemoveRing(gone);
         }
 
@@ -238,21 +228,6 @@ namespace TABMultiplayer.Settlements
             return image;
         }
 
-        /// <summary>A game without settlements (one colony, or single player): only the veteran chevrons.</summary>
-        private static void UpdateVeteransOnly()
-        {
-            var seen = new HashSet<ulong>();
-            foreach (DXEntity d in DXGame.Current.Entities)
-            {
-                if (!(d is Human h) || h.Disposed || h._Team != ZXTeamType.Player || !h.IsVeteran) continue;
-                DXObject o = h.SceneObject;
-                if (o == null) continue;
-                seen.Add(h.ID);
-                UpdateChevron(h, o);
-            }
-            foreach (ulong gone in Chevrons.Keys.Where(id => !seen.Contains(id)).ToList()) RemoveChevron(gone);
-        }
-
         // ---------------- unit colours (user, 2026-12-01: a native colour change instead of a filter) ----------------
 
         // The game's own veteran look replaces one colour of the sprite (CVeteranUnit: Rangers and Soldiers orange,
@@ -294,119 +269,6 @@ namespace TABMultiplayer.Settlements
                 int s = Settlements.OwnerOf(z);
                 if (s > 0) ApplyColour(z, o, s);
             }
-        }
-
-        // ---------------- veteran chevron ----------------
-
-        /// <summary>
-        /// The rank sign above a unit: the game's veteran gets 2 chevrons; with Expert Veterancy (an optional rule,
-        /// Extras) rank 1..4 gets that many chevrons and rank 5 a golden star.
-        /// </summary>
-        private static int SignOf(ZXEntity e)
-        {
-            int rank = Extras.ExtrasLoader.RankOf(e);
-            if (rank > 0) return rank;
-            return e is Human h && h.IsVeteran ? 2 : 0;
-        }
-
-        private static void UpdateChevron(ZXEntity e, DXObject o)
-        {
-            int sign = SignOf(e);
-            bool has = Chevrons.TryGetValue(e.ID, out DXObject chevron);
-            if (sign == 0) { if (has) RemoveChevron(e.ID); return; }
-            if (has && chevron.Parent != o) { RemoveChevron(e.ID); has = false; }
-            if (!has)
-            {
-                chevron = new DXObject { Image = ChevronImage(sign), InheritImageAttributes = false };
-                o.AddObject(chevron);
-                Chevrons[e.ID] = chevron;
-                ChevronSign[e.ID] = sign;
-            }
-            else if (!ChevronSign.TryGetValue(e.ID, out int shown) || shown != sign)
-            {
-                chevron.Image = ChevronImage(sign); // a new rank
-                ChevronSign[e.ID] = sign;
-            }
-            // In the sprite's own (isometric screen) units: the frame is much bigger than the soldier in the middle of it, and
-            // its size changes with the direction the unit faces (user, 2026-12-03: "their size depends strongly on the
-            // orientation"). So the size comes from the largest frame seen for this unit type, and the sign sits a fixed
-            // distance above the frame's centre (the unit's position): the same size and height whichever way it looks.
-            string type = e.Template?.Name ?? e.GetType().Name;
-            if (!FrameSize.TryGetValue(type, out SizeF size) || o.Width > size.Width || o.Height > size.Height)
-                FrameSize[type] = size = new SizeF(Math.Max(o.Width, size.Width), Math.Max(o.Height, size.Height));
-            float w = size.Width * 0.52f; // big and clear (user, 2026-12-03: "clearly visible, cartoony")
-            float h = w * SignHeight(sign) / 128f;
-            chevron.Width = w;
-            chevron.Height = h;
-            // The bottom of the sign stays where the 2-chevron sign always ended: taller signs grow upwards.
-            float bottom = o.Height / 2f - size.Height * 0.40f + w * 0.4f;
-            chevron.Center = new PointF(o.Width / 2f, bottom - h / 2f);
-        }
-
-        /// <summary>Per unit type: the largest sprite frame seen (width, height), for a steady chevron.</summary>
-        private static readonly Dictionary<string, SizeF> FrameSize = new Dictionary<string, SizeF>();
-        private static readonly Dictionary<ulong, int> ChevronSign = new Dictionary<ulong, int>();
-
-        private static void RemoveChevron(ulong id)
-        {
-            if (!Chevrons.TryGetValue(id, out DXObject chevron)) return;
-            Chevrons.Remove(id);
-            ChevronSign.Remove(id);
-            try { chevron.Parent?.RemoveObject(chevron); }
-            catch (Exception ex) { Log.Error("Settlements: removing a chevron failed", ex); }
-        }
-
-        /// <summary>Pixel height of a sign's image (all are 128 wide): chevrons stack 38 apart; the star is square.</summary>
-        private static int SignHeight(int sign) => sign >= 5 ? 128 : 66 + 38 * sign;
-
-        private static readonly Dictionary<int, DXImage> SignImages = new Dictionary<int, DXImage>();
-
-        private static DXImage ChevronImage(int sign)
-        {
-            if (SignImages.TryGetValue(sign, out DXImage image)) return image;
-            int height = SignHeight(sign);
-            image = DXImage.FromFunction(() =>
-            {
-                // Chunky cartoon chevrons (user, 2026-12-03: "clearly visible, cartoony fits the style"): a thick black
-                // outline, a golden fill with a darker lower edge and a light highlight on top. Rank 5: a golden star.
-                var bmp = new Bitmap(128, height);
-                using (Graphics g = Graphics.FromImage(bmp))
-                {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    g.Clear(Color.Transparent);
-                    Pen P(Color c, float width) => new Pen(c, width) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
-                    if (sign >= 5)
-                    {
-                        PointF[] star = Enumerable.Range(0, 10).Select(i =>
-                        {
-                            double a = -Math.PI / 2 + i * Math.PI / 5;
-                            float r = i % 2 == 0 ? 54f : 23f;
-                            return new PointF(64f + r * (float)Math.Cos(a), 68f + r * (float)Math.Sin(a));
-                        }).ToArray();
-                        using (Pen outline = P(Color.FromArgb(255, 25, 15, 5), 18f)) g.DrawPolygon(outline, star);
-                        using (Brush gold = new SolidBrush(Color.FromArgb(255, 255, 200, 40))) g.FillPolygon(gold, star);
-                        using (Pen shade = P(Color.FromArgb(255, 205, 120, 10), 5f)) g.DrawPolygon(shade, star);
-                        using (Pen shine = P(Color.FromArgb(230, 255, 245, 170), 4f)) g.DrawLines(shine, new[] { star[9], star[0], star[1] });
-                    }
-                    else
-                    {
-                        for (int n = 0; n < sign; n++)
-                        {
-                            int top = 12 + 38 * n;
-                            PointF[] v = { new PointF(14, top + 36), new PointF(64, top), new PointF(114, top + 36) };
-                            PointF[] low = v.Select(p => new PointF(p.X, p.Y + 4)).ToArray();
-                            PointF[] high = v.Select(p => new PointF(p.X, p.Y - 4)).ToArray();
-                            using (Pen outline = P(Color.FromArgb(255, 25, 15, 5), 26f)) g.DrawLines(outline, v);
-                            using (Pen shade = P(Color.FromArgb(255, 205, 120, 10), 15f)) g.DrawLines(shade, low);
-                            using (Pen gold = P(Color.FromArgb(255, 255, 200, 40), 12f)) g.DrawLines(gold, v);
-                            using (Pen shine = P(Color.FromArgb(230, 255, 245, 170), 4f)) g.DrawLines(shine, high);
-                        }
-                    }
-                }
-                return bmp;
-            });
-            SignImages[sign] = image;
-            return image;
         }
     }
 }
