@@ -119,6 +119,7 @@ namespace TABMultiplayer.Determinism
                 DeterministicClock.PhysicsOnTickThread = _config.TestPhysicsOnTickThread;
                 PendingRenderKeep.CullEnabled = _config.TestPendingCull;
                 FlowFields.Enabled = _config.FlowFields;
+                FlowFields.Reset();
                 Settlements.Economy.InputWithOwnSettlement = !_config.TestOldInputContext;
                 Settlements.Economy.CursorWithOwnSettlement = !_config.TestOldCursorContext;
                 ParallelZombies.Reset(_config.DeterministicMode && _config.ParallelZombies, SimRandom.Seed,

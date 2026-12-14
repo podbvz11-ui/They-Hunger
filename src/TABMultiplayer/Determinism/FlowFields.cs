@@ -96,11 +96,25 @@ namespace TABMultiplayer.Determinism
         }
 
         private const int PopularFrom = 3;
+        /// <summary>
+        /// The window of earlier ticks the requests are counted over. One tick was too short (2026-12-14, the user's day-71
+        /// save): a wave's zombies asked for their gathering cell 0-4 times a tick, so it was seldom "popular", and each of
+        /// the game's searches for it (90 cells, a free target: in effect a Dijkstra) took 5-20 ms on one worker while the
+        /// others waited (phase A 6-18 ms per tick).
+        /// </summary>
+        private const int PopularWindow = 60;
         private static Dictionary<(uint[,], uint, int, int), int> _asked = new Dictionary<(uint[,], uint, int, int), int>();
-        private static Dictionary<(uint[,], uint, int, int), int> _askedBefore = new Dictionary<(uint[,], uint, int, int), int>();
+        /// <summary>Requests per target over the last PopularWindow finished ticks, and those ticks' own counts (oldest first).</summary>
+        private static readonly Dictionary<(uint[,], uint, int, int), int> AskedRecently = new Dictionary<(uint[,], uint, int, int), int>();
+        private static readonly Queue<(long Tick, Dictionary<(uint[,], uint, int, int), int> Counts)> AskedHistory = new Queue<(long, Dictionary<(uint[,], uint, int, int), int>)>();
+        private static readonly Stack<Dictionary<(uint[,], uint, int, int), int>> SparePerTick = new Stack<Dictionary<(uint[,], uint, int, int), int>>();
         private static long _askTick = -1;
 
-        /// <summary>Counts this request; true when this target was asked for at least PopularFrom times in the previous tick.</summary>
+        /// <summary>
+        /// Counts this request; true when this target was asked for at least PopularFrom times in the PopularWindow ticks
+        /// before this one. Only finished ticks count, and a tick's requests are the same on every PC whatever the thread
+        /// order (the totals do not depend on it): the same answer everywhere.
+        /// </summary>
         private static bool Popular(uint[,] grid, uint mask, Point p2)
         {
             long tick = DeterministicClock.Ticks;
@@ -109,14 +123,47 @@ namespace TABMultiplayer.Determinism
             {
                 if (tick != _askTick)
                 {
-                    var swap = _askedBefore;
-                    _askedBefore = tick == _askTick + 1 ? _asked : new Dictionary<(uint[,], uint, int, int), int>();
-                    _asked = swap;
-                    _asked.Clear();
+                    if (tick < _askTick) ClearAsked(); // a new game or a reload
+                    else if (_asked.Count > 0)
+                    {
+                        foreach (var kv in _asked) AskedRecently[kv.Key] = (AskedRecently.TryGetValue(kv.Key, out int r) ? r : 0) + kv.Value;
+                        AskedHistory.Enqueue((_askTick, _asked));
+                        _asked = SparePerTick.Count > 0 ? SparePerTick.Pop() : new Dictionary<(uint[,], uint, int, int), int>();
+                    }
+                    while (AskedHistory.Count > 0 && AskedHistory.Peek().Tick < tick - PopularWindow)
+                    {
+                        var old = AskedHistory.Dequeue().Counts;
+                        foreach (var kv in old)
+                        {
+                            int left = AskedRecently[kv.Key] - kv.Value;
+                            if (left > 0) AskedRecently[kv.Key] = left; else AskedRecently.Remove(kv.Key);
+                        }
+                        old.Clear();
+                        if (SparePerTick.Count < 8) SparePerTick.Push(old);
+                    }
                     _askTick = tick;
                 }
                 _asked[key] = (_asked.TryGetValue(key, out int n) ? n : 0) + 1;
-                return _askedBefore.TryGetValue(key, out int before) && before >= PopularFrom;
+                return AskedRecently.TryGetValue(key, out int before) && before >= PopularFrom;
+            }
+        }
+
+        private static void ClearAsked()
+        {
+            _asked.Clear();
+            AskedRecently.Clear();
+            AskedHistory.Clear();
+        }
+
+        /// <summary>Every game start (and reload): nothing of an earlier game may decide what this one's searches get.</summary>
+        public static void Reset()
+        {
+            lock (Gate)
+            {
+                ClearAsked();
+                _askTick = -1;
+                Fields.Clear();
+                _tick = -1;
             }
         }
 

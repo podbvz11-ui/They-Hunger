@@ -824,9 +824,10 @@ namespace TABMultiplayer.UI
                 case "rulespage": RulesWindow.SelectPage(int.Parse(arg)); break;
                 case "selectzombie": // the first wave zombie, selected and in view (the selection panel's life)
                 {
-                    var z = DXGame.Current.EntitiesOfType(typeof(ZX.Entities.Zombie)).OfType<ZX.Entities.Zombie>()
-                        .Where(x => !x.Disposed && x.AttackCommandCenter && x.get_CSelectable() != null).OrderBy(x => x.ID).FirstOrDefault();
-                    if (z == null) { Log.Info("UI: no wave zombie to select"); break; }
+                    var zs = DXGame.Current.EntitiesOfType(typeof(ZX.Entities.Zombie)).OfType<ZX.Entities.Zombie>()
+                        .Where(x => !x.Disposed && x.get_CSelectable() != null).OrderBy(x => x.ID).ToList();
+                    var z = zs.FirstOrDefault(x => x.AttackCommandCenter) ?? zs.FirstOrDefault(); // any zombie when no wave is on
+                    if (z == null) { Log.Info("UI: no zombie to select"); break; }
                     ZX.Components.CSelectable.UnSelectAll();
                     z.get_CSelectable().Selected = true;
                     ZX.ZXSystem_GameLevel.get_Current()?.OnSelectionChanged();
