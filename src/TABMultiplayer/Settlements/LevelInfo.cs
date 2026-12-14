@@ -57,6 +57,12 @@ namespace TABMultiplayer.Settlements
             {
                 if (!Founding.Enabled || __instance._OEntityInfo == null || !__instance._OEntityInfo.Visible) return;
                 ZXEntity e = CSelectable.get_CurrentEntitySelected();
+                if (e is Zombie)
+                {
+                    try { Features(__instance._Features, e); }
+                    catch (Exception ex) { LogOnce("zombie features", ex); }
+                    return;
+                }
                 if (e == null || e.Team != ZXTeamType.Player) return;
                 try
                 {
@@ -71,7 +77,7 @@ namespace TABMultiplayer.Settlements
             }
         }
 
-        private static int _errors;
+        private static int _errors, _zombieLogs;
 
         private static void LogOnce(string what, Exception ex)
         {
@@ -97,10 +103,27 @@ namespace TABMultiplayer.Settlements
                     if (card > 0) shown = (shown * (100 + card) + 50) / 100;
                     if ((pct > 100 || card > 0) && damage > 0) text = shown.ToString(CultureInfo.InvariantCulture);
                 }
+                else if (ReferenceEquals(f.Help, ZXFeaturesManager._HelpAttackDamage) && e is Zombie z)
+                {
+                    int bonus = WallLevels.ZombieAttackBonus(), damage = z.DefaultAttackCommand?.get_Params()?.Damage ?? 0;
+                    if (bonus > 0 && damage > 0) text = ZombieDamageText(damage, bonus);
+                    if (text != null && f.Text != text && _zombieLogs++ < 5)
+                        Log.Info("LevelInfo: " + z.Template?.Name + " #" + z.ID + " attack shown " + text + " (the game's " + f.Text + ", +" + bonus + "%)");
+                }
                 if (text == null || f.Text == text) continue;
                 f.Text = text;
                 f.Update();
             }
+        }
+
+        /// <summary>
+        /// A zombie's attack with the day's extra (WallLevels.ZombieAttackPatch): what a blow does on average, the fraction
+        /// rounded as the blows round it by chance (a weak zombie's 10 at +7 % shows 10.7).
+        /// </summary>
+        internal static string ZombieDamageText(int damage, int bonus)
+        {
+            long tenths = ((long)damage * (100 + bonus) + 5) / 10;
+            return tenths % 10 == 0 ? (tenths / 10).ToString(CultureInfo.InvariantCulture) : (tenths / 10.0).ToString("0.0", CultureInfo.InvariantCulture);
         }
     }
 }
