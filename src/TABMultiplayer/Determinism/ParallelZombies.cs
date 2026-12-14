@@ -71,6 +71,7 @@ namespace TABMultiplayer.Determinism
         // statistics (logged every 300 ticks)
         private static int _gcLog0, _gcLog1, _gcLog2;
         private static long _quiet, _activeCount, _deferred, _ids, _phaseATicks, _phaseBTicks, _ticks, _faults, _paths, _pathsFailed, _pathTicks;
+        private static int _slowPathLogs;
         private static readonly Dictionary<string, long> DeferredKinds = new Dictionary<string, long>();
 
         private sealed class Ctx
@@ -708,7 +709,13 @@ namespace TABMultiplayer.Determinism
                     cache[cellSize] = entry = new KeyValuePair<uint[,], Algorithms.PathFinderFast>(grid, DXWorldGrid.CreatePathFinder(grid));
                 long t0 = Stopwatch.GetTimestamp();
                 __result = DXWorldGrid.FindPath(cellSize, entry.Value, p1, p2, mask, nearPath); // the game's own call does not pass maxNodes either
-                Interlocked.Add(ref _pathTicks, Stopwatch.GetTimestamp() - t0);
+                long dt = Stopwatch.GetTimestamp() - t0;
+                Interlocked.Add(ref _pathTicks, dt);
+                if (Profiler.Enabled && dt * 1000 / Stopwatch.Frequency >= 3 && Interlocked.Increment(ref _slowPathLogs) <= 40)
+                    Log.Info("ParallelZombies: slow path search " + (dt * 1000.0 / Stopwatch.Frequency).ToString("0.0") + " ms at tick " + DeterministicClock.Ticks + ": "
+                             + _ctx.Entity?.GetType().Name + " #" + _ctx.Id + " " + p1 + " -> " + p2 + " (cell size " + cellSize + ", mask " + mask + ", target "
+                             + ((grid[p2.X, p2.Y] & mask) != 0 ? "blocked" : "free") + ", nearPath " + nearPath + "): "
+                             + (__result == null ? "none" : __result.Count + " point(s), ends " + __result[__result.Count - 1]));
                 Interlocked.Increment(ref _paths);
                 if (__result == null) Interlocked.Increment(ref _pathsFailed);
                 return false;
